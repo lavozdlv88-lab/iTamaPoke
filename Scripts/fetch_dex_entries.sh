@@ -28,8 +28,17 @@ DST="Resources/mons"
 API="https://pokeapi.co/api/v2/pokemon-species"
 lang="en"
 
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "error: python3 is required (it parses the JSON)" >&2
+# On Windows, python3 on PATH can be the Microsoft Store stub, which exists
+# but doesn't run Python; take the first interpreter that actually does.
+PY=""
+for cand in python3 python; do
+  if "$cand" -c 'import sys; sys.exit(sys.version_info[0] < 3)' >/dev/null 2>&1; then
+    PY="$cand"
+    break
+  fi
+done
+if [ -z "$PY" ]; then
+  echo "error: Python 3 is required (it parses the JSON)" >&2
   exit 1
 fi
 
@@ -53,7 +62,8 @@ fi
 mkdir -p "$DST"
 
 tmp="$(mktemp)"
-trap 'rm -f "$tmp"' EXIT
+jsonf="$(mktemp)"
+trap 'rm -f "$tmp" "$jsonf"' EXIT
 
 {
   echo "# Pokedex entries from PokeAPI (https://pokeapi.co), language: $lang"
@@ -65,17 +75,21 @@ missing=0
 for dex in "$@"; do
   # PokeAPI asks for considerate use and this is 151 sequential calls, so the
   # loop stays serial with a short pause rather than firing them all at once.
-  json="$(curl -fsSL --retry 3 --retry-delay 2 "$API/$dex/" 2>/dev/null || true)"
-  if [ -z "$json" ]; then
+  # Saved to a file rather than passed as an argument: a species' JSON can
+  # outgrow Windows' ~32KB command line.
+  if ! curl -fsSL --retry 3 --retry-delay 2 "$API/$dex/" -o "$jsonf" 2>/dev/null || [ ! -s "$jsonf" ]; then
     echo "  !  #$dex: fetch failed, skipping" >&2
     missing=$((missing + 1))
     sleep 0.2
     continue
   fi
 
-  line="$(LANG_CODE="$lang" DEX="$dex" python3 - "$json" <<'PY' || true
+  # PYTHONIOENCODING: Windows' Python otherwise prints in the console code
+  # page, mangling every accented letter on its way into the UTF-8 file.
+  line="$(LANG_CODE="$lang" DEX="$dex" PYTHONIOENCODING=utf-8 "$PY" - "$jsonf" <<'PY' || true
 import json, os, re, sys
-data = json.loads(sys.argv[1])
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
 want = os.environ["LANG_CODE"]
 texts = [e for e in data.get("flavor_text_entries", [])
          if e.get("language", {}).get("name") == want]
@@ -117,4 +131,5 @@ echo "wrote $OUT ($count entries, language: $lang)"
 if [ "$missing" -gt 0 ]; then
   echo "$missing species had no entry and were skipped -- they show NO DEX ENTRY."
 fi
-echo "Rebuild to bundle it, or copy it into Files -> On My iPhone -> iTamaPoke/mons/."
+echo "Rebuild to bundle it, copy it into Files -> On My iPhone -> iTamaPoke/mons/,"
+echo "or pick it with \"Load dex text...\" in the web app."
