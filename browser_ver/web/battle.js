@@ -71,11 +71,18 @@ function drawBattle(now) {
   ctx.font = "bold 20px monospace";
   ctx.fillText(fns.battleTitle(), TP.cx, 40);
 
-  ctx.textAlign = "left";
+  // The night moon sits right behind the opponent's name: a dark outline
+  // keeps both names readable over it.
   ctx.font = "bold 15px monospace";
-  ctx.fillText(battleLabel(fns.name(), fns.level()), 28, 88);
+  ctx.strokeStyle = night ? "#0d1324" : UI.bgDay; ctx.lineWidth = 4; ctx.lineJoin = "round";
+  ctx.fillStyle = ink;
+  const playerLabel = battleLabel(fns.name(), fns.level());
+  const wildLabel = battleLabel(fns.dexName(fns.battleWildDex()), Module._tp_battle_wild_level());
+  ctx.textAlign = "left";
+  ctx.strokeText(playerLabel, 28, 88); ctx.fillText(playerLabel, 28, 88);
   ctx.textAlign = "right";
-  ctx.fillText(battleLabel(fns.dexName(fns.battleWildDex()), Module._tp_battle_wild_level()), 438, 88);
+  ctx.strokeText(wildLabel, 438, 88); ctx.fillText(wildLabel, 438, 88);
+  ctx.lineWidth = 1;
 
   drawBattleHpBar(28, 110, fns.battlePlayerHp(), fns.battlePlayerMaxHp(), UI.barOK);
   drawBattleHpBar(288, 110, fns.battleEnemyHp(), fns.battleEnemyMaxHp(), UI.barBad);
@@ -122,15 +129,16 @@ function drawBattle(now) {
     ctx.fillText(fns.battleResultText(), TP.cx, 312);
     ctx.fillStyle = ink;
     ctx.font = "13px monospace";
-    ctx.fillText(fns.battleRoundsLine(), TP.cx, 338);
-    ctx.fillText(fns.battleDamageLine(), TP.cx, 360);
+    // Rounds and damage share a line, so the reward (or close-chance) line
+    // and a catch attempt's result each get their own below it.
+    ctx.fillText(`${fns.battleRoundsLine()} · ${fns.battleDamageLine()}`, TP.cx, 340);
 
     if (won) {
       const reward = fns.battleRewardLine();
-      if (reward) { ctx.fillStyle = UI.barWarn; ctx.fillText(reward, TP.cx, 382); }
+      if (reward) { ctx.fillStyle = UI.barWarn; ctx.fillText(reward, TP.cx, 361); }
     } else {
       const cc = fns.battleCloseChanceText();
-      if (cc) { ctx.fillStyle = UI.barWarn; ctx.fillText(cc, TP.cx, 382); }
+      if (cc) { ctx.fillStyle = UI.barWarn; ctx.fillText(cc, TP.cx, 361); }
     }
 
     const catchOffered = fns.battleCatchOffered() !== 0, catchDone = fns.battleCatchDone() !== 0;
