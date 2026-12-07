@@ -397,6 +397,7 @@ function gameMenuTap(x, y) {
     if (inRect(x, y, t)) {
       gameMode = i;
       GAME_STARTERS[i](now);
+      recordCelebrated = false;
       lastFrameT = now;
       screen = "game";
       return;
@@ -429,14 +430,65 @@ function gfxTextL(text, x, y, size, color) {
 // TP.textTop(centeredOn:size:) -- the top y that centres a line on cy.
 function gfxTop(cy, size) { return cy - ([0, 11, 15, 20, 28, 34, 40][size] || 15) / 2; }
 
+// A new record gets the medal jingle once and a burst of sparkles around
+// the game-over card. The play-menu games by gameMode; the training sack
+// (5) has its own result screen.
+const RECORD_GAMES = [RunnerGame, CatchGame, MemoGame, SpongeGame, TypeGame];
+let recordCelebrated = false;
+function celebrateRecord(now) {
+  const g = RECORD_GAMES[gameMode];
+  if (!g || g.overUntil === 0 || !g.newHigh || g.score <= 0) return;
+  if (!recordCelebrated) { recordCelebrated = true; playSfx(6); } // medal
+  drawRecordBurst(now - (g.overUntil - 4000));
+}
+
+// A quick white flash, then twelve gold and white sparkles flying out
+// from the card's centre and fading over 1.4s.
+function drawRecordBurst(sinceMs) {
+  if (sinceMs < 0 || sinceMs > 1400) return;
+  if (sinceMs < 250) {
+    ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - sinceMs / 250)})`;
+    ctx.fillRect(0, 0, TP.screen, TP.screen);
+  }
+  const k = sinceMs / 1400;
+  ctx.globalAlpha = 1 - k;
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6 + k;
+    const r = 60 + 110 * Math.sqrt(k);
+    drawSparkle(TP.cx + Math.cos(a) * r, 205 + Math.sin(a) * r * 0.8, 11 * (1 - k * 0.4), i % 2 ? UI.white : UI.barWarn);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawSparkle(x, y, s, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - s); ctx.lineTo(x + s / 3, y - s / 3); ctx.lineTo(x + s, y);
+  ctx.lineTo(x + s / 3, y + s / 3); ctx.lineTo(x, y + s); ctx.lineTo(x - s / 3, y + s / 3);
+  ctx.lineTo(x - s, y); ctx.lineTo(x - s / 3, y - s / 3);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = UI.ink; ctx.lineWidth = 1; ctx.stroke();
+}
+
 // Shared "SCORE: N" + record/new-record card the four newer minigames show
 // (gain line optional), laid out as PetScreen.swift's renderCatchGame etc.
 function drawGameOverCard(ink, score, newHigh, high, gainLine, gainColor) {
   gfxTextC(fns.scoreLine(score), gainLine ? 148 : 160, 4, ink);
   if (gainLine) gfxTextC(gainLine, 204, 3, gainColor);
   const y = gainLine ? 256 : 214;
-  if (newHigh && score > 0) gfxTextC(fns.newRecordText(), y, 2, UI.barWarn);
+  if (newHigh && score > 0) drawOutlinedText(fns.newRecordText(), TP.cx, y - 4, 3, UI.barWarn);
   else gfxTextC(fns.recordLine(high), y, 2, ink);
+}
+
+// Centred text filled in `color` over a thick ink outline, so it reads over
+// any scene.
+function drawOutlinedText(text, x, y, size, color) {
+  ctx.font = gfxFont(size);
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.strokeStyle = UI.ink; ctx.lineWidth = 4; ctx.lineJoin = "round";
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+  ctx.textBaseline = "alphabetic"; ctx.lineWidth = 1;
 }
 // The three-dot miss counter at y 104 every minigame shares.
 function drawMisses(misses) {
@@ -565,13 +617,8 @@ function drawLandingDust(g, now) {
 function drawScorePop(p, now) {
   const k = (now - p.at) / 700;
   ctx.globalAlpha = Math.max(0, 1 - k);
-  ctx.font = gfxFont(3);
-  ctx.textAlign = "center"; ctx.textBaseline = "top";
-  ctx.strokeStyle = UI.ink; ctx.lineWidth = 4; ctx.lineJoin = "round";
-  ctx.strokeText(p.text, p.x, p.y - 30 * k);
-  ctx.fillStyle = UI.white;
-  ctx.fillText(p.text, p.x, p.y - 30 * k);
-  ctx.textBaseline = "alphabetic"; ctx.lineWidth = 1; ctx.globalAlpha = 1;
+  drawOutlinedText(p.text, p.x, p.y - 30 * k, 3, UI.white);
+  ctx.globalAlpha = 1;
 }
 
 // Runs in place; blinks in its hurt pose for a moment after a hit. A plain
@@ -687,13 +734,15 @@ function drawGameHint(text, cy) {
   gfxTextC(text, gfxTop(cy, 2), 2, UI.ink);
 }
 
-// Sounds for what Jump and Sponge report from step(); a hit in Jump also
-// gets a longer buzz than playSfx's 15ms tick, in any mode but silent.
+// Sounds for what Jump and Sponge report from step(). Losing a life (a hit
+// in Jump, a dried spot in Sponge) also gets a longer buzz than playSfx's
+// 15ms tick, in any mode but silent.
 const GAME_EVENT_SFX = { hurt: 21, berry: 15, miss: 33, clean: 32 }; // ballMiss, eventSparkle, minigameBad, minigameOK
 function playGameEvent(event) {
   if (!event) return;
   playSfx(GAME_EVENT_SFX[event]);
-  if (event === "hurt" && soundMode !== SOUND_SILENT && navigator.vibrate) navigator.vibrate(120);
+  const lostLife = event === "hurt" || event === "miss";
+  if (lostLife && soundMode !== SOUND_SILENT && navigator.vibrate) navigator.vibrate(120);
 }
 
 // Sponge: dirt spots to scrub off before they dry in, the sponge under the
@@ -721,9 +770,23 @@ function drawSpongeGame(now) {
     ctx.strokeStyle = UI.barOK; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(g.hitX, g.hitY, 42 + since / 8, 0, Math.PI * 2); ctx.stroke();
   }
+  for (const b of g.bubbles) drawBubble(b, now);
   if (dragNow) drawSponge(dragNow.x, dragNow.y);
+  for (const p of g.pops) drawScorePop(p, now);
 
   statusEl.textContent = `Sponge · score ${g.score} · misses ${g.misses}/3`;
+}
+
+// A soap bubble rising 20px and fading over its 500ms.
+function drawBubble(b, now) {
+  const k = (now - b.at) / 500;
+  const y = b.y - 20 * k;
+  ctx.globalAlpha = Math.max(0, 1 - k);
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.beginPath(); ctx.arc(b.x, y, b.r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgb(90,150,200)"; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 1;
 }
 
 // Clean's dirt blob, shrinking as it's scrubbed; its rim blinks red over
@@ -985,6 +1048,7 @@ function draw() {
       case 4: TypeGame.step(now); drawTypeGame(now); break;
       case 5: SackGame.step(now); drawSackGame(now); break;
     }
+    if (screen === "game") celebrateRecord(now);
     return;
   }
 

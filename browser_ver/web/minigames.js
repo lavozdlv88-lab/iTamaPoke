@@ -310,12 +310,14 @@ const SpongeGame = {
   maxSpots: 4, reach: 36, scrubPerPx: 0.55, maxStroke: 80,
 
   score: 0, misses: 0, spots: [], lastPointer: null,
+  bubbles: [], pops: [],
   spawnAt: 0, until: 0, startedAt: 0,
   hitX: 0, hitY: 0, hitAt: 0,
   overUntil: 0, newHigh: false, gain: 0,
 
   start(now) {
     this.score = 0; this.misses = 0; this.spots = []; this.lastPointer = null;
+    this.bubbles = []; this.pops = [];
     this.hitAt = 0; this.overUntil = 0;
     this.startedAt = now; this.until = now + 18000; this.spawnAt = now;
   },
@@ -332,6 +334,8 @@ const SpongeGame = {
     if (now >= this.spawnAt && this.spots.length < this.maxSpots) this.spawn(now);
     const cleaned = this.scrub(pointer, this.strokeLength(pointer), now);
     const dried = this.dryOut(now);
+    this.bubbles = this.bubbles.filter((b) => now - b.at < 500);
+    this.pops = this.pops.filter((p) => now - p.at < 700);
     if (this.misses >= 3) this.finish(now);
     if (dried) return "miss";
     return cleaned ? "clean" : null;
@@ -350,13 +354,19 @@ const SpongeGame = {
     for (const s of this.spots) {
       if (Math.hypot(pointer.x - s.x, pointer.y - s.y) > this.reach) continue;
       s.dirt -= moved * this.scrubPerPx;
+      if (rnd(3) === 0) this.foam(pointer, now);
       if (s.dirt > 0) continue;
       s.gone = true; cleaned = true;
       this.score += 1;
       this.hitX = s.x; this.hitY = s.y; this.hitAt = now;
+      this.pops.push({ text: "+1", x: s.x, y: s.y - 34, at: now });
     }
     this.spots = this.spots.filter((s) => !s.gone);
     return cleaned;
+  },
+  // A soap bubble near the sponge, for a third of the frames spent scrubbing.
+  foam(pointer, now) {
+    this.bubbles.push({ x: pointer.x + rnd(36) - 18, y: pointer.y + rnd(20) - 10, r: 4 + rnd(5), at: now });
   },
   dryOut(now) {
     const before = this.spots.length;
