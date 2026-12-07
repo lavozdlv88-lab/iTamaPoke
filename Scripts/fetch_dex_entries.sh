@@ -28,19 +28,8 @@ DST="Resources/mons"
 API="https://pokeapi.co/api/v2/pokemon-species"
 lang="en"
 
-# On Windows, python3 on PATH can be the Microsoft Store stub, which exists
-# but doesn't run Python; take the first interpreter that actually does.
-PY=""
-for cand in python3 python; do
-  if "$cand" -c 'import sys; sys.exit(sys.version_info[0] < 3)' >/dev/null 2>&1; then
-    PY="$cand"
-    break
-  fi
-done
-if [ -z "$PY" ]; then
-  echo "error: Python 3 is required (it parses the JSON)" >&2
-  exit 1
-fi
+. Scripts/lib/find_python.sh
+find_python || exit 1
 
 if [ "${1-}" = "--lang" ]; then
   lang="${2-}"

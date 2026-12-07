@@ -18,7 +18,7 @@
 #
 # PokeAPI/cries ships .ogg, which AVFoundation cannot decode on iOS/watchOS --
 # so this converts every clip to .m4a (AAC) with ffmpeg on the way in. Install
-# it first: `brew install ffmpeg`.
+# it first: `brew install ffmpeg` on a Mac, `winget install ffmpeg` on Windows.
 
 set -euo pipefail
 
@@ -28,9 +28,12 @@ DST="Resources/mons"
 API="https://pokeapi.co/api/v2/pokemon"
 
 if ! command -v ffmpeg >/dev/null 2>&1; then
-  echo "error: ffmpeg is required to convert .ogg cries to .m4a -- install with: brew install ffmpeg" >&2
+  echo "error: ffmpeg is required to convert .ogg cries to .m4a -- install with: brew install ffmpeg (Mac) or winget install ffmpeg (Windows)" >&2
   exit 1
 fi
+
+. Scripts/lib/find_python.sh
+find_python || exit 1
 
 if [ "${1-}" = "all" ]; then
   shift
@@ -57,10 +60,12 @@ for dex in "$@"; do
   fi
 
   json="$(curl -fsSL --retry 3 --retry-delay 2 "$API/$dex/" 2>/dev/null || true)"
-  cry_url="$(printf '%s' "$json" | python3 -c '
+  # Read as bytes: Windows' Python would otherwise decode stdin in the
+  # console code page rather than as the UTF-8 the API sends.
+  cry_url="$(printf '%s' "$json" | "$PY" -c '
 import json, sys
 try:
-    data = json.load(sys.stdin)
+    data = json.load(sys.stdin.buffer)
     cries = data.get("cries") or {}
     print(cries.get("latest") or cries.get("legacy") or "")
 except Exception:
@@ -97,4 +102,5 @@ echo "$DST now holds $count cry file(s)"
 if [ "$missing" -gt 0 ]; then
   echo "$missing species had no cry or failed to convert -- they hide the play control."
 fi
-echo "Rebuild to bundle it, or copy it into Files -> On My iPhone -> iTamaPoke/mons/."
+echo "Rebuild to bundle it, copy it into Files -> On My iPhone -> iTamaPoke/mons/,"
+echo "or pick them with \"Load cries...\" in the web app."
