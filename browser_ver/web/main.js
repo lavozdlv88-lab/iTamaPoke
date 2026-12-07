@@ -353,7 +353,7 @@ const GAME_TILES = [
   { x: 92, y: 340, w: 282, h: 30, label: () => fns.typeRecordLabel(), color: "#F3B7D9", hi: () => fns.typeHigh() },
 ];
 const GAME_STARTERS = [
-  (now) => RunnerGame.start(now, gameCreatureWidth()),
+  (now) => RunnerGame.start(now, gameCreatureSize()),
   (now) => CatchGame.start(now),
   (now) => MemoGame.start(now),
   (now) => SpongeGame.start(now),
@@ -475,23 +475,26 @@ function drawGameCreature(x, act, lift = 0) {
   return true;
 }
 
-// Width of the opaque part of the idle pose as drawGameCreature draws it,
-// for Jump's hit box -- sprite frames carry wide transparent margins.
-// 56px (the fallback disc) when there's no sprite.
-function gameCreatureWidth() {
+// Width and standing height of the opaque part of the idle pose, as
+// drawGameCreature draws it, for Jump's hit box and berry height -- sprite
+// frames carry wide transparent margins. A 56px disc when there's no sprite.
+function gameCreatureSize() {
   const a = currentSprite && currentSprite.actions[TPAct.idle];
   const img = a && frameImageData(currentSprite, TPAct.idle, 0);
-  if (!img) return 56;
-  let minX = a.w, maxX = -1;
+  if (!img) return { w: 56, h: 56 };
+  let minX = a.w, maxX = -1, minY = a.h;
   for (let i = 0; i < a.w * a.h; i++) {
     if (img.data[i * 4 + 3] === 0) continue;
     minX = Math.min(minX, i % a.w); maxX = Math.max(maxX, i % a.w);
+    minY = Math.min(minY, Math.floor(i / a.w));
   }
-  if (maxX < 0) return 56;
-  return (maxX - minX + 1) * Math.min(spriteScale(currentSprite, a), 3);
+  if (maxX < 0) return { w: 56, h: 56 };
+  const s = Math.min(spriteScale(currentSprite, a), 3);
+  return { w: (maxX - minX + 1) * s, h: ((a.base > 0 ? a.base : a.h) - minY) * s };
 }
 
-// Jump: the creature running on the ground line, pokeballs rolling in.
+// Jump: the creature running on the ground line, pokeballs rolling in,
+// now and then a berry floating over one.
 function drawRunnerGame(now) {
   const { ink } = drawGameScene();
   const g = RunnerGame;
@@ -509,10 +512,23 @@ function drawRunnerGame(now) {
   gfxTextC(fns.recLine(fns.gameHigh()), 76, 2, ink);
   drawMisses(g.misses);
   if (now - g.startedAt < 3000) drawGameHint(gameText("runnerHint"), 220);
-  for (const b of g.balls) drawRollingBall(b.x, g.groundY - g.ballR, g.ballR);
+  for (const b of g.berries) drawBerry(b, g.berryY, now);
+  for (const b of g.balls) {
+    drawGroundShadow(b.x, g.ballR, g.groundY);
+    drawRollingBall(b.x, g.groundY - g.ballR, g.ballR);
+  }
+  drawGroundShadow(g.petX, g.petW / 2 * Math.max(0.4, 1 - g.lift / 200), g.groundY);
+  drawLandingDust(g, now);
   drawRunner(g, now);
+  for (const p of g.pops) drawScorePop(p, now);
 
   statusEl.textContent = `Jump · score ${g.score} · misses ${g.misses}/3`;
+}
+
+// A soft ellipse on the ground line, so heights read at a glance.
+function drawGroundShadow(x, rx, groundY) {
+  ctx.fillStyle = "rgba(0,0,0,0.18)";
+  ctx.beginPath(); ctx.ellipse(x, groundY - 1, rx, 5, 0, 0, Math.PI * 2); ctx.fill();
 }
 
 // The firmware's 16x16 pokeball glyph at 2x, turned as it rolls left.
@@ -522,6 +538,40 @@ function drawRollingBall(x, y, r) {
   ctx.rotate(-x / r);
   drawIcon(TPIcon.play, -r, -r, 2);
   ctx.restore();
+}
+
+// A berry glyph at 2x, bobbing gently (the bob is only drawn: it's caught
+// against its fixed height).
+function drawBerry(b, y, now) {
+  const bob = Math.sin(now / 180 + b.x / 40) * 3;
+  drawIcon(b.icon === 0 ? TPIcon.berryBlue : TPIcon.berryGreen, b.x - 16, y - 16 + bob, 2);
+}
+
+// Three puffs spreading from the creature's feet for 250ms after landing.
+function drawLandingDust(g, now) {
+  const since = now - g.landedAt;
+  if (g.landedAt === 0 || since >= 250) return;
+  const k = since / 250;
+  ctx.fillStyle = `rgba(235,225,205,${0.8 * (1 - k)})`;
+  for (const dir of [-1, 0, 1]) {
+    ctx.beginPath();
+    ctx.arc(g.petX + dir * (12 + 18 * k), g.groundY - 4 - (dir === 0 ? 4 * k : 0), 4 + 4 * k, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// "+1" / "+2" rising and fading over 700ms from where it was scored,
+// white on an ink outline so it reads over any scene.
+function drawScorePop(p, now) {
+  const k = (now - p.at) / 700;
+  ctx.globalAlpha = Math.max(0, 1 - k);
+  ctx.font = gfxFont(3);
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.strokeStyle = UI.ink; ctx.lineWidth = 4; ctx.lineJoin = "round";
+  ctx.strokeText(p.text, p.x, p.y - 30 * k);
+  ctx.fillStyle = UI.white;
+  ctx.fillText(p.text, p.x, p.y - 30 * k);
+  ctx.textBaseline = "alphabetic"; ctx.lineWidth = 1; ctx.globalAlpha = 1;
 }
 
 // Runs in place; blinks in its hurt pose for a moment after a hit. A plain
@@ -637,10 +687,13 @@ function drawGameHint(text, cy) {
   gfxTextC(text, gfxTop(cy, 2), 2, UI.ink);
 }
 
-// Sounds for what Jump and Sponge report from step().
-const GAME_EVENT_SFX = { hurt: 21, miss: 33, clean: 32 }; // ballMiss, minigameBad, minigameOK
+// Sounds for what Jump and Sponge report from step(); a hit in Jump also
+// gets a longer buzz than playSfx's 15ms tick, in any mode but silent.
+const GAME_EVENT_SFX = { hurt: 21, berry: 15, miss: 33, clean: 32 }; // ballMiss, eventSparkle, minigameBad, minigameOK
 function playGameEvent(event) {
-  if (event) playSfx(GAME_EVENT_SFX[event]);
+  if (!event) return;
+  playSfx(GAME_EVENT_SFX[event]);
+  if (event === "hurt" && soundMode !== SOUND_SILENT && navigator.vibrate) navigator.vibrate(120);
 }
 
 // Sponge: dirt spots to scrub off before they dry in, the sponge under the
@@ -1305,12 +1358,26 @@ canvas.addEventListener("pointerdown", (e) => {
   // Jump takes off the moment the finger lands, not on its release.
   if (screen === "game" && gameMode === 0 && RunnerGame.jump()) playSfx(2); // play
 });
+
+// Jump on a keyboard too: Space or Up, held for the higher jump.
+function isJumpKey(e) {
+  return screen === "game" && gameMode === 0 && (e.code === "Space" || e.code === "ArrowUp");
+}
+window.addEventListener("keydown", (e) => {
+  if (!Module || !isJumpKey(e)) return;
+  e.preventDefault();
+  if (!e.repeat && RunnerGame.jump()) playSfx(2); // play
+});
+window.addEventListener("keyup", (e) => {
+  if (Module && isJumpKey(e)) RunnerGame.release();
+});
 canvas.addEventListener("pointermove", (e) => {
   if (!Module || !dragStart) return;
   dragNow = toScreenSpace(e.clientX, e.clientY);
 });
 canvas.addEventListener("pointerup", (e) => {
   if (!Module || !dragStart) return;
+  if (screen === "game" && gameMode === 0) RunnerGame.release();
   const from = dragStart;
   dragStart = null;
   dragNow = null;
@@ -1331,7 +1398,10 @@ canvas.addEventListener("pointerup", (e) => {
     handleTap(from.x, from.y);
   }
 });
-canvas.addEventListener("pointercancel", () => { dragStart = null; dragNow = null; holdFired = false; });
+canvas.addEventListener("pointercancel", () => {
+  dragStart = null; dragNow = null; holdFired = false;
+  RunnerGame.release();
+});
 
 // --- Save persistence ----------------------------------------------------
 //

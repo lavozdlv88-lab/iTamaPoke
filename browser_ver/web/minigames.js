@@ -12,9 +12,10 @@ const rnd = (n) => Math.floor(Math.random() * n);
 // their own text, in its language order (ES EN FR DE IT PT KO).
 const GAME_TEXT = {
   runner: ["SALTA", "JUMP", "SAUTE", "SPRING", "SALTA", "PULA", "점프"],
-  runnerHint: ["Toca para saltar", "Tap to jump", "Touche pour sauter",
-    "Tippen zum Springen", "Tocca per saltare", "Toque para pular",
-    "터치해서 점프하세요"],
+  runnerHint: ["Toca para saltar, manten para mas", "Tap to jump, hold to go higher",
+    "Touche: saut, tiens: plus haut", "Tippen = Sprung, halten = hoeher",
+    "Tocca: salto, tieni: piu in alto", "Toque para pular, segure p/ subir",
+    "터치하면 점프, 길게 누르면 높이"],
   sponge: ["ESPONJA", "SPONGE", "EPONGE", "SCHWAMM", "SPUGNA", "ESPONJA", "스펀지"],
   spongeHint: ["Frota la suciedad", "Scrub the dirt away", "Frotte la salete",
     "Schrubb den Schmutz weg", "Strofina via lo sporco", "Esfregue a sujeira",
@@ -28,56 +29,76 @@ function gameText(key) {
 }
 
 // Jump (replaces Ball): the creature runs along the ground while pokeballs
-// roll in from the right; tap to jump them. Each one cleared scores, three
-// hits end the run, and the balls come faster and closer as the score grows.
+// roll in from the right; tap to jump them, hold for a higher jump. Each
+// one cleared scores, a berry caught in the air scores extra, three hits
+// end the run, and the balls come faster and closer as the score grows.
 const RunnerGame = {
-  petX: 130, groundY: 394, ballR: 16,
-  gravity: 2300, jumpSpeed: 740, // px/s^2 and px/s: ~120px high, ~0.65s in the air
+  petX: 130, groundY: 394, ballR: 16, berryR: 14, berryBonus: 2,
+  // px/s^2 and px/s: held, ~120px high and ~0.65s in the air. Letting go
+  // while still rising caps the climb at cutSpeed, for a ~85px hop.
+  gravity: 2300, jumpSpeed: 740, cutSpeed: 380,
 
   score: 0, misses: 0,
-  petW: 56, lift: 0, vy: 0, airborne: false,
-  balls: [], spawnAt: 0, hurtAt: 0, startedAt: 0,
+  petW: 56, petH: 56, lift: 0, vy: 0, airborne: false,
+  balls: [], berries: [], pops: [],
+  spawnAt: 0, hurtAt: 0, landedAt: 0, startedAt: 0,
   overUntil: 0, newHigh: false,
 
-  // petW is the creature's visible width as drawn, so a ball only hurts
-  // when it visibly runs into it.
-  start(now, petW) {
-    this.score = 0; this.misses = 0; this.overUntil = 0; this.hurtAt = 0;
-    this.petW = petW; this.lift = 0; this.vy = 0; this.airborne = false;
-    this.balls = [];
+  // petSize is the creature's visible size as drawn ({ w, h } in screen
+  // px), so a ball only hurts when it visibly runs into it.
+  start(now, petSize) {
+    this.score = 0; this.misses = 0; this.overUntil = 0;
+    this.hurtAt = 0; this.landedAt = 0;
+    this.petW = petSize.w; this.petH = petSize.h;
+    this.lift = 0; this.vy = 0; this.airborne = false;
+    this.balls = []; this.berries = []; this.pops = [];
     this.startedAt = now; this.spawnAt = now + 1200;
   },
   get speed() { return Math.min(230 + this.score * 6, 470); }, // px per second
+  // High enough over the creature's head (a 110px lift, with berryR) that
+  // a quick tap's hop falls short: it takes holding for ~0.13s or more.
+  get berryY() { return this.groundY - this.petH - 124; },
   // From a score of 10, one spawn in four is a pair -- still one jump, but
-  // only fair once the balls are fast enough to clear both in one arc.
+  // only fair once the balls are fast enough to clear both in one arc. From
+  // 3, a single ball sometimes carries a berry above it.
   spawn(now) {
     this.balls.push({ x: 450, scored: false });
     if (this.score >= 10 && rnd(4) === 0) this.balls.push({ x: 450 + this.ballR * 2.2, scored: false });
+    else if (this.score >= 3 && rnd(4) === 0) this.berries.push({ x: 450, icon: rnd(2) });
     this.spawnAt = now + Math.max(1500 - this.score * 30, 850) + rnd(600);
   },
-  // Called on pointerdown. Returns true if the creature left the ground.
+  // Called on press. Returns true if the creature left the ground.
   jump() {
     if (this.overUntil !== 0 || this.airborne) return false;
     this.vy = this.jumpSpeed;
     this.airborne = true;
     return true;
   },
-  // Returns "hurt" if a ball ran into the creature this frame, else null.
+  // Called on release: a short tap makes a short hop.
+  release() {
+    if (this.airborne && this.vy > this.cutSpeed) this.vy = this.cutSpeed;
+  },
+  // Returns "hurt" if a ball ran into the creature this frame, "berry" if
+  // one was caught, else null.
   step(dtMs, now) {
     if (this.overUntil !== 0) return null;
     if (now >= this.spawnAt) this.spawn(now);
     const dt = Math.min(dtMs, 100) / 1000;
-    this.fly(dt);
+    this.fly(dt, now);
     const hurt = this.rollBalls(dt, now);
+    const berry = this.floatBerries(dt, now);
+    this.pops = this.pops.filter((p) => now - p.at < 700);
     if (this.misses >= 3) this.finish(now);
-    return hurt ? "hurt" : null;
+    if (hurt) return "hurt";
+    return berry ? "berry" : null;
   },
-  fly(dt) {
+  fly(dt, now) {
     if (!this.airborne) return;
     this.lift += this.vy * dt;
     this.vy -= this.gravity * dt;
     if (this.lift > 0) return;
     this.lift = 0; this.vy = 0; this.airborne = false;
+    this.landedAt = now;
   },
   rollBalls(dt, now) {
     let hurt = false;
@@ -89,17 +110,38 @@ const RunnerGame = {
       } else if (!b.scored && b.x < this.petX - this.petW / 2 - this.ballR) {
         b.scored = true;
         this.score += 1;
+        this.pop("+1", this.petX, this.groundY - this.petH - this.lift - 12, now);
       }
       if (b.x < 30) b.gone = true;
     }
     this.balls = this.balls.filter((b) => !b.gone);
     return hurt;
   },
+  floatBerries(dt, now) {
+    let caught = false;
+    for (const b of this.berries) {
+      b.x -= this.speed * dt;
+      if (this.reachesBerry(b)) {
+        b.gone = true; caught = true;
+        this.score += this.berryBonus;
+        this.pop(`+${this.berryBonus}`, b.x, this.berryY - 24, now);
+      }
+      if (b.x < 30) b.gone = true;
+    }
+    this.berries = this.berries.filter((b) => !b.gone);
+    return caught;
+  },
   // A ball has to overlap the creature by a few px, not just graze it.
   touchesPet(b) {
     const reach = this.ballR * 0.75;
     return Math.abs(b.x - this.petX) < this.petW / 2 + reach && this.lift < this.ballR + reach;
   },
+  reachesBerry(b) {
+    const headY = this.groundY - this.petH - this.lift;
+    return Math.abs(b.x - this.petX) < this.petW / 2 + this.berryR &&
+      headY <= this.berryY + this.berryR;
+  },
+  pop(text, x, y, now) { this.pops.push({ text, x, y, at: now }); },
   finish(now) {
     this.newHigh = Module._tp_play_result(this.score) !== 0;
     this.overUntil = now + 4000;

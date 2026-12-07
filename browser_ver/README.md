@@ -214,8 +214,10 @@ Nothing outstanding: the entries this list used to carry are all resolved
 below.
 
 One deliberate difference, not a gap: two minigames are this build's own.
-**Jump** (the creature runs along the ground and the player taps to jump
-the pokeballs rolling at it, faster as the score grows) replaces Ball, and
+**Jump** (the creature runs along the ground and the player taps -- or
+presses Space -- to jump the pokeballs rolling at it, faster as the score
+grows; holding jumps higher, high enough for the occasional berry worth +2)
+replaces Ball, and
 **Sponge** (drag across dirt to scrub it off before it dries; holding still
 does not clean) replaces Clean. They score through the same `playResult` /
 `applyCleanResult` as the games they replace, so rewards, records and daily
