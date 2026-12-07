@@ -41,7 +41,7 @@ pack_pmd.CACHE = os.path.join(ROOT, 'build_spritecache')
 
 
 def dex_count():
-    src = open(os.path.join(ROOT, 'upstream-expanded', 'dex.h')).read()
+    src = open(os.path.join(ROOT, 'upstream-expanded', 'dex.h'), encoding='utf-8').read()
     m = re.search(r'^#define DEX_COUNT\s+(\d+)', src, re.M)
     return int(m.group(1))
 

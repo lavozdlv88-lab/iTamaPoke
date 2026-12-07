@@ -231,6 +231,12 @@ variants of everything, are built from PMD SpriteCollab with
 recolour a creature can hatch with — a species without a shiny file simply
 hatches looking normal, still marked with a `*`.
 
+upstream's `thumbs.bin` (the Pokédex grid's thumbnail atlas) likewise covers
+only #1-151, so with it every unseen gen 2-3 species shows `?` instead of a
+silhouette. After building the gen 2-3 sprites, run
+`python Scripts/make_thumbs.py`: it writes a 386-species
+`Resources/mons/thumbs.bin` (gen 1 unchanged) to use in its place.
+
 A species with no sprite file just shows a placeholder instead of a broken
 screen, so partial sets are fine.
 
