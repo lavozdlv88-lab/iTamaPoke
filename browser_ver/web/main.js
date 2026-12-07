@@ -341,20 +341,21 @@ function settingsTap(x, y) {
 
 // Ports drawGameMenu(): five tiles, same layout math as PetScreen.swift's
 // `gameMenuTiles` (two rows of tiles inside the 78,112,310,266 card).
-let gameMode = 0; // 0 ball, 1 dodge, 2 rhythm, 3 sponge, 4 type
-// Ball/Type labels come from the string table (pet.ballRecordLabel etc. on
-// iOS); Dodge/Rhythm/Sponge are this build's own, named by minigames.js.
+let gameMode = 0; // 0 jump, 1 catch, 2 memo, 3 sponge, 4 type
+// Labels come from the string table (pet.catchRecordLabel etc. on iOS), so
+// a Korean UI shows 캐치/패턴 기억/타입 here too; Jump and Sponge are this
+// build's own, named by minigames.js.
 const GAME_TILES = [
-  { x: 92, y: 168, w: 138, h: 78, label: () => fns.ballRecordLabel(), color: UI.barBad, hi: () => fns.gameHigh() },
-  { x: 236, y: 168, w: 138, h: 78, label: () => gameText("dodge"), color: UI.barWarn, hi: () => fns.catchHigh() },
-  { x: 92, y: 254, w: 138, h: 78, label: () => gameText("rhythm"), color: "#4C98D9", hi: () => fns.memoHigh() },
+  { x: 92, y: 168, w: 138, h: 78, label: () => gameText("runner"), color: UI.barBad, hi: () => fns.gameHigh() },
+  { x: 236, y: 168, w: 138, h: 78, label: () => fns.catchRecordLabel(), color: UI.barWarn, hi: () => fns.catchHigh() },
+  { x: 92, y: 254, w: 138, h: 78, label: () => fns.memoRecordLabel(), color: "#4C98D9", hi: () => fns.memoHigh() },
   { x: 236, y: 254, w: 138, h: 78, label: () => gameText("sponge"), color: UI.barOK, hi: () => fns.cleanHigh() },
   { x: 92, y: 340, w: 282, h: 30, label: () => fns.typeRecordLabel(), color: "#F3B7D9", hi: () => fns.typeHigh() },
 ];
 const GAME_STARTERS = [
-  () => BallGame.start(performance.now()),
-  (now) => DodgeGame.start(now, gameCreatureSize()),
-  (now) => RhythmGame.start(now),
+  (now) => RunnerGame.start(now, gameCreatureWidth()),
+  (now) => CatchGame.start(now),
+  (now) => MemoGame.start(now),
   (now) => SpongeGame.start(now),
   (now) => TypeGame.start(now),
 ];
@@ -404,6 +405,9 @@ function gameMenuTap(x, y) {
   screen = "idle";
 }
 
+// Shared game-over card: the four newer minigames all show the same
+// "SCORE: N" + record/new-record layout, matching renderCatchGame etc.'s
+// shared shape in PetScreen.swift.
 // Bitmap-font size -> canvas font, matching TPGraphics' 6px-per-size glyph
 // widths closely enough that iOS's x positions land in the same places.
 function gfxFont(size) {
@@ -425,8 +429,8 @@ function gfxTextL(text, x, y, size, color) {
 // TP.textTop(centeredOn:size:) -- the top y that centres a line on cy.
 function gfxTop(cy, size) { return cy - ([0, 11, 15, 20, 28, 34, 40][size] || 15) / 2; }
 
-// Shared "SCORE: N" + record/new-record card every minigame but Ball shows
-// (gain line optional), laid out as PetScreen.swift's renderTypeGame etc.
+// Shared "SCORE: N" + record/new-record card the four newer minigames show
+// (gain line optional), laid out as PetScreen.swift's renderCatchGame etc.
 function drawGameOverCard(ink, score, newHigh, high, gainLine, gainColor) {
   gfxTextC(fns.scoreLine(score), gainLine ? 148 : 160, 4, ink);
   if (gainLine) gfxTextC(gainLine, 204, 3, gainColor);
@@ -452,8 +456,9 @@ function drawTimeBar(y, h, leftMs, totalMs) {
 }
 
 // The creature on the minigames' ground line (upstream's game-scene y 394,
-// not petGround), at up to 3x. Returns false if there is no sprite to draw.
-function drawGameCreature(x, act) {
+// not petGround), at up to 3x, raised by `lift` px. Returns false if there
+// is no sprite to draw.
+function drawGameCreature(x, act, lift = 0) {
   if (!currentSprite) return false;
   if (!spriteHas(currentSprite, act)) act = TPAct.idle;
   const a = currentSprite.actions[act];
@@ -466,37 +471,161 @@ function drawGameCreature(x, act) {
   frameCanvas.width = a.w; frameCanvas.height = a.h;
   frameCtx.putImageData(img, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(frameCanvas, x - w / 2, 394 - (a.base > 0 ? a.base : a.h) * s, w, h);
+  ctx.drawImage(frameCanvas, x - w / 2, 394 - (a.base > 0 ? a.base : a.h) * s - lift, w, h);
   return true;
 }
 
-// Width and standing height of the opaque part of the idle pose, as
-// drawGameCreature draws it, for Dodge's hit box -- sprite frames carry
-// wide transparent margins. A plain 56px disc when there's no sprite.
-function gameCreatureSize() {
+// Width of the opaque part of the idle pose as drawGameCreature draws it,
+// for Jump's hit box -- sprite frames carry wide transparent margins.
+// 56px (the fallback disc) when there's no sprite.
+function gameCreatureWidth() {
   const a = currentSprite && currentSprite.actions[TPAct.idle];
   const img = a && frameImageData(currentSprite, TPAct.idle, 0);
-  if (!img) return { w: 56, h: 56 };
-  let minX = a.w, maxX = -1, minY = a.h;
+  if (!img) return 56;
+  let minX = a.w, maxX = -1;
   for (let i = 0; i < a.w * a.h; i++) {
     if (img.data[i * 4 + 3] === 0) continue;
-    const x = i % a.w;
-    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-    minY = Math.min(minY, Math.floor(i / a.w));
+    minX = Math.min(minX, i % a.w); maxX = Math.max(maxX, i % a.w);
   }
-  if (maxX < 0) return { w: 56, h: 56 };
-  const s = Math.min(spriteScale(currentSprite, a), 3);
-  const base = a.base > 0 ? a.base : a.h;
-  return { w: (maxX - minX + 1) * s, h: (base - minY) * s };
+  if (maxX < 0) return 56;
+  return (maxX - minX + 1) * Math.min(spriteScale(currentSprite, a), 3);
 }
 
-// Title, score, record and the three lives -- the HUD Type, Dodge and
-// Sponge share.
-function drawGameHud(ink, title, score, high, misses) {
-  gfxTextC(title, 32, 3, ink);
-  gfxTextL(fns.scoreLine(score), 50, 78, 2, ink);
-  gfxTextL(fns.recLine(high), 294, 78, 2, ink);
-  drawMisses(misses);
+// Jump: the creature running on the ground line, pokeballs rolling in.
+function drawRunnerGame(now) {
+  const { ink } = drawGameScene();
+  const g = RunnerGame;
+
+  if (g.overUntil !== 0) {
+    drawGameOverCard(ink, g.score, g.newHigh, fns.gameHigh());
+    gfxTextC(g.score >= 10 ? fns.greatJoyText() : fns.plusJoyText(), 250, 2, ink);
+    if (now >= g.overUntil) screen = "idle";
+    statusEl.textContent = `Jump · game over · score ${g.score}`;
+    return;
+  }
+
+  // Ball's HUD: big score centred at the top, the record under it, lives.
+  gfxTextC(`${g.score}`, 30, 4, ink);
+  gfxTextC(fns.recLine(fns.gameHigh()), 76, 2, ink);
+  drawMisses(g.misses);
+  if (now - g.startedAt < 3000) drawGameHint(gameText("runnerHint"), 220);
+  for (const b of g.balls) drawRollingBall(b.x, g.groundY - g.ballR, g.ballR);
+  drawRunner(g, now);
+
+  statusEl.textContent = `Jump · score ${g.score} · misses ${g.misses}/3`;
+}
+
+// The firmware's 16x16 pokeball glyph at 2x, turned as it rolls left.
+function drawRollingBall(x, y, r) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-x / r);
+  drawIcon(TPIcon.play, -r, -r, 2);
+  ctx.restore();
+}
+
+// Runs in place; blinks in its hurt pose for a moment after a hit. A plain
+// disc stands in when there's no sprite.
+function drawRunner(g, now) {
+  const hurt = g.hurtAt !== 0 && now - g.hurtAt < 600;
+  if (hurt && Math.floor(now / 80) % 2 === 0) return;
+  if (drawGameCreature(g.petX, hurt ? TPAct.hurt : TPAct.walkR, g.lift)) return;
+  ctx.fillStyle = UI.white;
+  ctx.beginPath(); ctx.arc(g.petX, g.groundY - 28 - g.lift, 28, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = UI.ink; ctx.lineWidth = 2; ctx.stroke();
+}
+
+// Ports renderCatchGame(): a target that shrinks its own patience bar,
+// three lives, and the day/night backdrop shared with Ball.
+function drawCatchGame(now) {
+  const { night, ink } = drawGameScene();
+  const g = CatchGame;
+
+  if (g.overUntil !== 0) {
+    drawGameOverCard(ink, g.score, g.newHigh, fns.catchHigh());
+    gfxTextC(g.score >= 10 ? fns.greatJoyText() : fns.plusJoyText(), 250, 2, ink);
+    if (now >= g.overUntil) screen = "idle";
+    statusEl.textContent = `Catch · game over · score ${g.score}`;
+    return;
+  }
+
+  gfxTextC(fns.catchTitle(), 32, 3, ink);
+  gfxTextL(fns.scoreLine(g.score), 50, 78, 2, ink);
+  gfxTextL(fns.recLine(fns.catchHigh()), 294, 78, 2, ink);
+  drawMisses(g.misses);
+
+  ctx.beginPath();
+  ctx.arc(g.targetX, g.targetY, 34, 0, Math.PI * 2);
+  ctx.fillStyle = UI.white; ctx.fill();
+  ctx.strokeStyle = UI.barWarn; ctx.lineWidth = 2; ctx.stroke();
+  // The target is the same berry/food glyph PetScreen.swift's renderCatchGame
+  // draws (food / blue berry / green berry by g.icon), 16x16 at scale 3.
+  const catchIcon = g.icon === 0 ? TPIcon.food : (g.icon === 1 ? TPIcon.berryBlue : TPIcon.berryGreen);
+  drawIcon(catchIcon, g.targetX - 24, g.targetY - 24, 3);
+
+  drawTimeBar(362, 16, g.targetUntil > now ? g.targetUntil - now : 0, 20000);
+
+  const since = now - g.hitAt;
+  if (g.hitAt !== 0 && since < 220) {
+    ctx.strokeStyle = UI.barWarn; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(g.hitX, g.hitY, 42 + since / 8, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  statusEl.textContent = `Catch · score ${g.score} · misses ${g.misses}/3`;
+}
+
+// Ports renderMemoGame(): four pads, lighting during playback and flashing
+// green/red on the player's own taps.
+function drawMemoGame(now) {
+  const { night, ink } = drawGameScene();
+  const g = MemoGame;
+
+  if (g.overUntil !== 0) {
+    drawGameOverCard(ink, g.rounds, g.newHigh, fns.memoHigh(), fns.defGainLine(g.gain || 0), rgb565(0x4C98));
+    if (now >= g.overUntil) screen = "idle";
+    statusEl.textContent = `Memo · game over · rounds ${g.rounds}`;
+    return;
+  }
+
+  gfxTextC(fns.memoRecordLabel(), 34, 3, ink);
+  gfxTextL(fns.roundLine(g.rounds + 1), 60, 82, 2, ink);
+  gfxTextL(fns.recLine(fns.memoHigh()), 310, 82, 2, ink);
+
+  // Four round pads, as renderMemoGame draws them: bad/warn/blue/ok, the
+  // active one lightened with a pulsing ring, a good/bad double ring on
+  // the pad just pressed.
+  const cols565 = [0xEA87, 0xED07, 0x4C98, 0x5DCD];
+  const active = g.showing ? g.activePad : (g.failUntil !== 0 ? g.hintPad : -1);
+  for (let i = 0; i < 4; i++) {
+    const px = g.padX[i], py = g.padY[i];
+    const fill = i === active ? lerp565(cols565[i], 0xFFFF, 5, 8) : cols565[i];
+    ctx.fillStyle = rgb565(fill);
+    ctx.beginPath(); ctx.arc(px, py, 48, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(px, py, 52, 0, Math.PI * 2); ctx.stroke();
+    if (i === active) {
+      const pulse = 56 + (Math.floor(now / 70) % 5);
+      ctx.strokeStyle = rgb565(cols565[i]);
+      ctx.beginPath(); ctx.arc(px, py, pulse, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (i === g.flashPad && now < g.flashUntil) {
+      ctx.strokeStyle = g.flashGood ? UI.barOK : UI.barBad;
+      ctx.beginPath(); ctx.arc(px, py, 60, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(px, py, 64, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  const phase = g.failUntil !== 0 ? fns.memoWrongText()
+              : g.showing ? fns.memoWatchText()
+              : fns.memoTurnLine(g.input, g.seq.length);
+  ctx.fillStyle = UI.bgDay;
+  roundRect(78, 230, 310, 24, 7); ctx.fill();
+  ctx.strokeStyle = ink; ctx.lineWidth = 1;
+  roundRect(78, 230, 310, 24, 7); ctx.stroke();
+  const phaseColor = g.failUntil !== 0 ? UI.barBad : (g.showing ? UI.barWarn : UI.barOK);
+  gfxTextC(phase, gfxTop(230 + 12, 2), 2, phaseColor);
+
+  statusEl.textContent = `Memo · round ${g.rounds + 1} · ${g.showing ? "playback" : "input"}`;
 }
 
 // A how-to line on a light plate, readable over any scene.
@@ -508,150 +637,10 @@ function drawGameHint(text, cy) {
   gfxTextC(text, gfxTop(cy, 2), 2, UI.ink);
 }
 
-// Sounds for what Dodge/Rhythm/Sponge report from step().
-const GAME_EVENT_SFX = { hurt: 29, miss: 33, round: 32, clean: 32 }; // enemyHit, minigameBad, minigameOK
+// Sounds for what Jump and Sponge report from step().
+const GAME_EVENT_SFX = { hurt: 21, miss: 33, clean: 32 }; // ballMiss, minigameBad, minigameOK
 function playGameEvent(event) {
   if (event) playSfx(GAME_EVENT_SFX[event]);
-}
-
-// Ports renderBallGame(): the day/night habitat backdrop, score + lives,
-// the creature chasing the ball, the ball itself, and the impact ring --
-// stops short of the falling-poop/weather flourishes SceneRenderer.swift
-// draws, since that renderer isn't ported yet either (see roadmap).
-function drawBallGame(now) {
-  const { night, ink } = drawGameScene();
-
-  if (BallGame.overUntil !== 0) {
-    drawGameOverCard(ink, BallGame.score, BallGame.newHigh, fns.gameHigh());
-    gfxTextC(BallGame.score >= 10 ? fns.greatJoyText() : fns.plusJoyText(), 250, 2, ink);
-    if (now >= BallGame.overUntil) { screen = "idle"; BallGame.running = false; }
-    statusEl.textContent = `Ball · game over · score ${BallGame.score}`;
-    return;
-  }
-
-  // renderBallGame: big score centred at the top, the record under it,
-  // three lives.
-  gfxTextC(`${BallGame.score}`, 30, 4, ink);
-  gfxTextC(fns.recLine(fns.gameHigh()), 76, 2, ink);
-  drawMisses(BallGame.misses);
-
-  // The creature chases the ball, as renderBallGame does on iOS: walkR/walkL
-  // by which side the ball is on, idle if the sheet has no walk frames.
-  let act = TPAct.idle;
-  if (BallGame.ballX > BallGame.petX + 4) act = TPAct.walkR;
-  else if (BallGame.ballX < BallGame.petX - 4) act = TPAct.walkL;
-  drawGameCreature(BallGame.petX, act);
-
-  const since = now - BallGame.hitAt;
-  if (BallGame.hitAt !== 0 && since < 260) {
-    const rad = 22 + since / 6;
-    ctx.strokeStyle = "rgb(255,231,159)";
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(BallGame.hitX, BallGame.hitY, rad, 0, Math.PI * 2); ctx.stroke();
-  }
-
-  // The ball is the firmware's own pokeball glyph, same as PetScreen.swift's
-  // renderBallGame: 16x16 at scale 3, centred on the ball's position.
-  drawIcon(TPIcon.play, BallGame.ballX - 24, BallGame.ballY - 24, 3);
-
-  statusEl.textContent = `Ball · score ${BallGame.score} · misses ${BallGame.misses}/3`;
-}
-
-// Dodge: falling rocks over the habitat, the creature on the ground below.
-function drawDodgeGame(now) {
-  const { ink } = drawGameScene();
-  const g = DodgeGame;
-
-  if (g.overUntil !== 0) {
-    drawGameOverCard(ink, g.score, g.newHigh, fns.catchHigh());
-    gfxTextC(g.score >= 10 ? fns.greatJoyText() : fns.plusJoyText(), 250, 2, ink);
-    if (now >= g.overUntil) screen = "idle";
-    statusEl.textContent = `Dodge · game over · score ${g.score}`;
-    return;
-  }
-
-  drawGameHud(ink, `${gameText("dodge")}!`, g.score, fns.catchHigh(), g.misses);
-  drawTimeBar(118, 10, Math.max(g.runUntil - now, 0), 20000);
-  if (now - g.startedAt < 3000) drawGameHint(gameText("dodgeHint"), 220);
-  for (const r of g.rocks) drawRock(r.x, r.y, g.rockR);
-  drawDodger(g, now);
-
-  statusEl.textContent = `Dodge · score ${g.score} · misses ${g.misses}/3`;
-}
-
-function drawRock(x, y, r) {
-  ctx.fillStyle = "rgb(128,128,136)";
-  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = UI.ink; ctx.lineWidth = 1; ctx.stroke();
-  ctx.fillStyle = "rgb(184,184,192)";
-  ctx.beginPath(); ctx.arc(x - r / 3, y - r / 3, r / 4, 0, Math.PI * 2); ctx.fill();
-}
-
-// Walks toward the finger; blinks in its hurt pose for a moment after a
-// hit. A plain disc of the hit box's size stands in when there's no sprite.
-function drawDodger(g, now) {
-  const hurt = g.hurtAt !== 0 && now - g.hurtAt < 600;
-  if (hurt && Math.floor(now / 80) % 2 === 0) return;
-  let act = TPAct.idle;
-  if (hurt) act = TPAct.hurt;
-  else if (g.targetX > g.petX + 4) act = TPAct.walkR;
-  else if (g.targetX < g.petX - 4) act = TPAct.walkL;
-  if (drawGameCreature(g.petX, act)) return;
-  ctx.fillStyle = UI.white;
-  ctx.beginPath(); ctx.arc(g.petX, g.groundY - g.petH / 2, g.petW / 2, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = UI.ink; ctx.lineWidth = 2; ctx.stroke();
-}
-
-// Rhythm: Memo's four pads, with each note's ring closing onto its pad.
-const RHYTHM_PAD_565 = [0xEA87, 0xED07, 0x4C98, 0x5DCD];
-
-function drawRhythmGame(now) {
-  const { ink } = drawGameScene();
-  const g = RhythmGame;
-
-  if (g.overUntil !== 0) {
-    drawGameOverCard(ink, g.rounds, g.newHigh, fns.memoHigh(), fns.defGainLine(g.gain || 0), rgb565(0x4C98));
-    if (now >= g.overUntil) screen = "idle";
-    statusEl.textContent = `Rhythm · game over · rounds ${g.rounds}`;
-    return;
-  }
-
-  gfxTextC(gameText("rhythm"), 34, 3, ink);
-  gfxTextL(fns.roundLine(g.rounds + 1), 60, 82, 2, ink);
-  gfxTextL(fns.recLine(fns.memoHigh()), 310, 82, 2, ink);
-  drawMisses(g.misses);
-  for (let i = 0; i < 4; i++) drawRhythmPad(g, i, ink, now);
-  for (const n of g.pending()) drawNoteRing(g, n, now);
-  if (g.rounds === 0) drawGameHint(gameText("rhythmHint"), 242);
-
-  statusEl.textContent = `Rhythm · round ${g.rounds + 1} · misses ${g.misses}/3`;
-}
-
-function drawRhythmPad(g, i, ink, now) {
-  const px = g.padX[i], py = g.padY[i];
-  const lit = i === g.flashPad && now < g.flashUntil;
-  const fill = lit && g.flashGood ? lerp565(RHYTHM_PAD_565[i], 0xFFFF, 5, 8) : RHYTHM_PAD_565[i];
-  ctx.fillStyle = rgb565(fill);
-  ctx.beginPath(); ctx.arc(px, py, 48, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = ink; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(px, py, 52, 0, Math.PI * 2); ctx.stroke();
-  if (!lit) return;
-  ctx.strokeStyle = g.flashGood ? UI.barOK : UI.barBad;
-  ctx.beginPath(); ctx.arc(px, py, 60, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.arc(px, py, 64, 0, Math.PI * 2); ctx.stroke();
-}
-
-// Shrinks from 142px onto the pad's 52px rim, arriving on the note's beat.
-function drawNoteRing(g, n, now) {
-  const left = n.hitAt - now;
-  if (left > g.approachMs) return;
-  const r = 52 + Math.max(left, 0) / g.approachMs * 90;
-  const px = g.padX[n.pad], py = g.padY[n.pad];
-  ctx.strokeStyle = UI.ink; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = rgb565(lerp565(RHYTHM_PAD_565[n.pad], 0xFFFF, 3, 8)); ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.lineWidth = 1;
 }
 
 // Sponge: dirt spots to scrub off before they dry in, the sponge under the
@@ -667,7 +656,10 @@ function drawSpongeGame(now) {
     return;
   }
 
-  drawGameHud(ink, `${gameText("sponge")}!`, g.score, fns.cleanHigh(), g.misses);
+  gfxTextC(`${gameText("sponge")}!`, 32, 3, ink);
+  gfxTextL(fns.scoreLine(g.score), 50, 78, 2, ink);
+  gfxTextL(fns.recLine(fns.cleanHigh()), 294, 78, 2, ink);
+  drawMisses(g.misses);
   drawTimeBar(362, 16, Math.max(g.until - now, 0), 18000);
   if (now - g.startedAt < 3000) drawGameHint(gameText("spongeHint"), 220);
   for (const s of g.spots) drawDirtSpot(s, now);
@@ -730,7 +722,10 @@ function drawTypeGame(now) {
     return;
   }
 
-  drawGameHud(ink, fns.typeTitle(), g.score, fns.typeHigh(), g.misses);
+  gfxTextC(fns.typeTitle(), 32, 3, ink);
+  gfxTextL(fns.scoreLine(g.score), 50, 78, 2, ink);
+  gfxTextL(fns.recLine(fns.typeHigh()), 294, 78, 2, ink);
+  drawMisses(g.misses);
 
   // The type to beat, in its own colour, then three answer buttons.
   ctx.fillStyle = rgb565(lerp565(typeColor565(g.enemy), 0xFFFF, 4, 8));
@@ -930,9 +925,9 @@ function draw() {
     const dt = now - lastFrameT;
     lastFrameT = now;
     switch (gameMode) {
-      case 0: BallGame.step(dt, now); drawBallGame(now); break;
-      case 1: playGameEvent(DodgeGame.step(dt, now, dragNow)); drawDodgeGame(now); break;
-      case 2: playGameEvent(RhythmGame.step(now)); drawRhythmGame(now); break;
+      case 0: playGameEvent(RunnerGame.step(dt, now)); drawRunnerGame(now); break;
+      case 1: CatchGame.step(now); drawCatchGame(now); break;
+      case 2: MemoGame.step(now); drawMemoGame(now); break;
       case 3: playGameEvent(SpongeGame.step(now, dragNow)); drawSpongeGame(now); break;
       case 4: TypeGame.step(now); drawTypeGame(now); break;
       case 5: SackGame.step(now); drawSackGame(now); break;
@@ -1093,13 +1088,22 @@ function handleTap(x, y) {
   }
   if (screen === "game") {
     const now = performance.now();
-    // Dodge (1) and Sponge (3) follow the drag every frame and Rhythm (2)
-    // takes the press itself (see pointerdown), so a release does nothing
-    // in them.
     switch (gameMode) {
-      case 0:
-        if (BallGame.tap(x, y, now)) playSfx(2); // play -- same cue as iOS's tapBall
+      // 0, Jump, jumps on the press itself (see pointerdown), so a release
+      // does nothing in it.
+      case 1: {
+        const r = CatchGame.tap(x, y, now);
+        if (r === "hit") playSfx(12); // catchOK
+        else if (r === "miss") playSfx(13); // catchFail
         break;
+      }
+      case 2: {
+        const r = MemoGame.tap(x, y, now);
+        if (r.pad >= 0) playSfx(23 + r.pad);
+        break;
+      }
+      // 3, Sponge, follows the drag every frame (dragNow), so a release
+      // does nothing in it.
       case 4: {
         const typeChoice = TypeGame.choiceAt(x, y);
         if (typeChoice >= 0) {
@@ -1298,16 +1302,9 @@ canvas.addEventListener("pointerdown", (e) => {
   dragNow = dragStart;
   dragStartAt = performance.now();
   holdFired = false;
-  if (screen === "game" && gameMode === 2) rhythmPress(dragStart, dragStartAt);
+  // Jump takes off the moment the finger lands, not on its release.
+  if (screen === "game" && gameMode === 0 && RunnerGame.jump()) playSfx(2); // play
 });
-
-// Rhythm is judged on the moment the finger lands: a tap's release comes a
-// variable ~100ms later, too loose for its 150ms window.
-function rhythmPress(p, now) {
-  const r = RhythmGame.press(p.x, p.y, now);
-  if (r.kind === "miss") playSfx(33); // minigameBad
-  else if (r.kind !== "ignored") playSfx(23 + r.pad); // that pad's memoPad tone
-}
 canvas.addEventListener("pointermove", (e) => {
   if (!Module || !dragStart) return;
   dragNow = toScreenSpace(e.clientX, e.clientY);
@@ -1666,7 +1663,11 @@ createTPCore({
     hitFastText: mod.cwrap("tp_hit_fast_text", "string", []),
     greatJoyText: mod.cwrap("tp_great_joy_text", "string", []),
     plusJoyText: mod.cwrap("tp_plus_joy_text", "string", []),
+    catchTitle: mod.cwrap("tp_catch_title", "string", []),
     typeTitle: mod.cwrap("tp_type_title", "string", []),
+    memoWatchText: mod.cwrap("tp_memo_watch_text", "string", []),
+    memoWrongText: mod.cwrap("tp_memo_wrong_text", "string", []),
+    memoTurnLine: mod.cwrap("tp_memo_turn_line", "string", ["number", "number"]),
     filterAllText: mod.cwrap("tp_filter_all_text", "string", []),
     caughtMarkText: mod.cwrap("tp_caught_mark_text", "string", []),
     detailBackText: mod.cwrap("tp_detail_back_text", "string", []),
@@ -1710,7 +1711,8 @@ createTPCore({
     personalityHint: mod.cwrap("tp_personality_hint", "string", []),
     personalityAgeLine: mod.cwrap("tp_personality_age_line", "string", []),
     recordsTitle: mod.cwrap("tp_records_title", "string", []),
-    ballRecordLabel: mod.cwrap("tp_ball_record_label", "string", []),
+    catchRecordLabel: mod.cwrap("tp_catch_record_label", "string", []),
+    memoRecordLabel: mod.cwrap("tp_memo_record_label", "string", []),
     typeRecordLabel: mod.cwrap("tp_type_record_label", "string", []),
     bestBattleStreak: mod.cwrap("tp_best_battle_streak", "number", []),
 

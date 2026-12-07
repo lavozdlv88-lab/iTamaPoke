@@ -18,9 +18,8 @@ repository. Sections below say so where it matters; see the main
 > build** (`browser_ver/`) running the same C++ game logic in a web page —
 > same rules, a different screen; see [INSTALL "Path
 > D"](INSTALL.md#path-d--browser-build-installed-on-your-own-phonetablet) to
-> build it. One exception: in the browser build, Catch, Memo and Clean are
-> replaced by **Dodge**, **Rhythm** and **Sponge** (same rewards, records
-> and daily goals) — see [its README](../browser_ver/README.md#known-gaps-from-the-ios-app).
+> build it. One exception: in the browser build, Ball and Clean are
+> replaced by **Jump** and **Sponge** (same rewards and records) — see [its README](../browser_ver/README.md#known-gaps-from-the-ios-app).
 
 ---
 

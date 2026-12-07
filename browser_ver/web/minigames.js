@@ -1,26 +1,21 @@
-// The five minigames. Ball and Type are ported from
-// Sources/Shared/MiniGames.swift (Ball is from TamaPoke.ino itself, Type
-// from the ShadowEnemyx/TamaPoke "Expanded" fork -- see
-// upstream-expanded/README.md and LICENSE/NOTICE). Dodge, Rhythm and Sponge
-// are this browser build's own and replace the iOS app's Catch, Memo and
-// Clean: each scores through the same C++ result call as the game it
-// replaces, so the rewards, records and daily goals are unchanged.
-// Physics/timers/sequence state only: main.js owns drawing and input.
+// The five minigames. Catch/Memo/Type are ported from
+// Sources/Shared/MiniGames.swift, which took them from the
+// ShadowEnemyx/TamaPoke ("Expanded") fork -- see upstream-expanded/README.md
+// and LICENSE/NOTICE. Jump and Sponge are this browser build's own and
+// replace the iOS app's Ball and Clean, scoring through the same
+// tp_play_result / tp_clean_result, so their rewards and records are
+// unchanged. Physics/timers/sequence state only: main.js owns drawing and
+// input, same split MiniGames.swift keeps from PetScreen.swift.
 const rnd = (n) => Math.floor(Math.random() * n);
 
-// The C++ string table only knows the iOS games, so the three swapped-in
-// games carry their own text, in its language order (ES EN FR DE IT PT KO).
+// The C++ string table only knows the iOS games, so Jump and Sponge carry
+// their own text, in its language order (ES EN FR DE IT PT KO).
 const GAME_TEXT = {
-  dodge: ["ESQUIVA", "DODGE", "ESQUIVE", "AUSWEICHEN", "SCHIVA", "ESQUIVA", "피하기"],
-  rhythm: ["RITMO", "RHYTHM", "RYTHME", "RHYTHMUS", "RITMO", "RITMO", "리듬"],
+  runner: ["SALTA", "JUMP", "SAUTE", "SPRING", "SALTA", "PULA", "점프"],
+  runnerHint: ["Toca para saltar", "Tap to jump", "Touche pour sauter",
+    "Tippen zum Springen", "Tocca per saltare", "Toque para pular",
+    "터치해서 점프하세요"],
   sponge: ["ESPONJA", "SPONGE", "EPONGE", "SCHWAMM", "SPUGNA", "ESPONJA", "스펀지"],
-  dodgeHint: ["Arrastra para esquivar", "Drag to dodge", "Glisse pour esquiver",
-    "Ziehen zum Ausweichen", "Trascina per schivare", "Arraste para esquivar",
-    "드래그해서 피하세요"],
-  rhythmHint: ["Toca cuando el aro se cierre", "Tap as the ring closes",
-    "Touche quand l'anneau se ferme", "Tippe, wenn der Ring zugeht",
-    "Tocca quando l'anello si chiude", "Toque quando o anel fechar",
-    "링이 닫힐 때 터치하세요"],
   spongeHint: ["Frota la suciedad", "Scrub the dirt away", "Frotte la salete",
     "Schrubb den Schmutz weg", "Strofina via lo sporco", "Esfregue a sujeira",
     "문질러서 닦아 주세요"],
@@ -32,188 +27,170 @@ function gameText(key) {
   return GAME_TEXT[key][lang === 7 ? 1 : lang] || GAME_TEXT[key][1];
 }
 
-const BallGame = {
-  score: 0,
-  misses: 0,
-  ballX: 233, ballY: 96,
-  vx: 0, vy: 0,
-  petX: 233,
-  hitX: 0, hitY: 0, hitAt: 0,
-  overUntil: 0,
-  newHigh: false,
-  running: false,
-
-  start() {
-    this.score = 0;
-    this.misses = 0;
-    this.overUntil = 0;
-    this.hitAt = 0;
-    this.petX = 233;
-    this.running = true;
-    this.respawn();
-  },
-
-  respawn() {
-    this.ballX = 150 + Math.random() * 166;
-    this.ballY = 96;
-    const speed = Math.min(1.6 + this.score * 0.05, 4.0);
-    this.vx = Math.random() < 0.5 ? speed : -speed;
-    this.vy = 0;
-  },
-
-  // dtMs scaled against the fork's own ~85ms frame, same as the Swift port,
-  // so the ball moves at the same speed regardless of this port's tick rate.
-  step(dtMs, now) {
-    if (!this.running || this.overUntil !== 0) return;
-    const k = Math.min(dtMs, 100) / 85.0;
-    const gravity = Math.min(0.40 + this.score * 0.013, 0.80);
-    this.vy += gravity * k;
-    this.ballX += this.vx * k;
-    this.ballY += this.vy * k;
-
-    const dx = this.ballX - TP.cx, dy = this.ballY - TP.cy;
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d > 205 && d > 0) {
-      const nx = dx / d, ny = dy / d;
-      const dot = this.vx * nx + this.vy * ny;
-      if (dot > 0) {
-        this.vx = (this.vx - 2 * dot * nx) * 0.85;
-        this.vy = (this.vy - 2 * dot * ny) * 0.85;
-      }
-      this.ballX = TP.cx + nx * 205;
-      this.ballY = TP.cy + ny * 205;
-    }
-
-    if (this.ballY > 384) {
-      this.misses += 1;
-      if (this.misses >= 3) {
-        this.newHigh = Module._tp_play_result(this.score) !== 0;
-        this.overUntil = now + 4000;
-      } else {
-        this.respawn();
-      }
-    }
-
-    this.petX += Math.max(Math.min((this.ballX - this.petX) * 0.12 * k, 7), -7);
-  },
-
-  // Returns true if the tap connected.
-  tap(x, y, now) {
-    if (this.overUntil !== 0) return false;
-    const dx = this.ballX - x, dy = this.ballY - y;
-    if (dx * dx + dy * dy >= 74 * 74) return false;
-    this.score += 1;
-    const lift = 6.6 + (this.score > 16 ? 3.5 : this.score * 0.22);
-    this.vy = -lift;
-    this.vx = Math.max(Math.min(this.vx + dx * 0.12, 6.5), -6.5);
-    this.hitX = this.ballX;
-    this.hitY = this.ballY;
-    this.hitAt = now;
-    return true;
-  },
-};
-
-// Dodge (replaces Catch): rocks fall across the habitat and the player
-// drags anywhere to steer the creature along the ground under them. Each
-// rock that lands clear scores; three hits or 20s end the run.
-const DodgeGame = {
-  groundY: 394, topY: 150, minX: 96, maxX: 370, rockR: 16, petSpeed: 600,
+// Jump (replaces Ball): the creature runs along the ground while pokeballs
+// roll in from the right; tap to jump them. Each one cleared scores, three
+// hits end the run, and the balls come faster and closer as the score grows.
+const RunnerGame = {
+  petX: 130, groundY: 394, ballR: 16,
+  gravity: 2300, jumpSpeed: 740, // px/s^2 and px/s: ~120px high, ~0.65s in the air
 
   score: 0, misses: 0,
-  petX: 233, targetX: 233, petW: 56, petH: 56,
-  rocks: [], spawnAt: 0, runUntil: 0, hurtAt: 0, startedAt: 0,
+  petW: 56, lift: 0, vy: 0, airborne: false,
+  balls: [], spawnAt: 0, hurtAt: 0, startedAt: 0,
   overUntil: 0, newHigh: false,
 
-  // petSize is the creature's visible size as drawn ({ w, h } in screen
-  // px), so a rock only hurts when it visibly lands on it.
-  start(now, petSize) {
+  // petW is the creature's visible width as drawn, so a ball only hurts
+  // when it visibly runs into it.
+  start(now, petW) {
     this.score = 0; this.misses = 0; this.overUntil = 0; this.hurtAt = 0;
-    this.petX = 233; this.targetX = 233;
-    this.petW = petSize.w; this.petH = petSize.h;
-    this.rocks = [];
-    this.startedAt = now; this.runUntil = now + 20000; this.spawnAt = now + 700;
+    this.petW = petW; this.lift = 0; this.vy = 0; this.airborne = false;
+    this.balls = [];
+    this.startedAt = now; this.spawnAt = now + 1200;
   },
+  get speed() { return Math.min(230 + this.score * 6, 470); }, // px per second
+  // From a score of 10, one spawn in four is a pair -- still one jump, but
+  // only fair once the balls are fast enough to clear both in one arc.
   spawn(now) {
-    const speed = Math.min(160 + this.score * 7, 380); // px per second
-    this.rocks.push({ x: this.minX + rnd(this.maxX - this.minX), y: this.topY, vy: speed });
-    this.spawnAt = now + Math.max(950 - this.score * 20, 420);
+    this.balls.push({ x: 450, scored: false });
+    if (this.score >= 10 && rnd(4) === 0) this.balls.push({ x: 450 + this.ballR * 2.2, scored: false });
+    this.spawnAt = now + Math.max(1500 - this.score * 30, 850) + rnd(600);
   },
-  // Returns "hurt" if a rock landed on the creature this frame, else null.
-  step(dtMs, now, pointer) {
+  // Called on pointerdown. Returns true if the creature left the ground.
+  jump() {
+    if (this.overUntil !== 0 || this.airborne) return false;
+    this.vy = this.jumpSpeed;
+    this.airborne = true;
+    return true;
+  },
+  // Returns "hurt" if a ball ran into the creature this frame, else null.
+  step(dtMs, now) {
     if (this.overUntil !== 0) return null;
-    if (now >= this.runUntil) { this.finish(now); return null; }
     if (now >= this.spawnAt) this.spawn(now);
     const dt = Math.min(dtMs, 100) / 1000;
-    this.steer(pointer, dt);
-    const hurt = this.moveRocks(dt, now);
+    this.fly(dt);
+    const hurt = this.rollBalls(dt, now);
     if (this.misses >= 3) this.finish(now);
     return hurt ? "hurt" : null;
   },
-  steer(pointer, dt) {
-    if (pointer) this.targetX = Math.min(Math.max(pointer.x, this.minX), this.maxX);
-    const maxStep = this.petSpeed * dt;
-    this.petX += Math.max(Math.min(this.targetX - this.petX, maxStep), -maxStep);
+  fly(dt) {
+    if (!this.airborne) return;
+    this.lift += this.vy * dt;
+    this.vy -= this.gravity * dt;
+    if (this.lift > 0) return;
+    this.lift = 0; this.vy = 0; this.airborne = false;
   },
-  moveRocks(dt, now) {
+  rollBalls(dt, now) {
     let hurt = false;
-    for (const r of this.rocks) {
-      r.y += r.vy * dt;
-      if (this.touchesPet(r)) {
-        r.gone = true; hurt = true;
+    for (const b of this.balls) {
+      b.x -= this.speed * dt;
+      if (this.touchesPet(b)) {
+        b.gone = true; hurt = true;
         this.misses += 1; this.hurtAt = now;
-      } else if (r.y >= this.groundY - this.rockR) {
-        r.gone = true;
+      } else if (!b.scored && b.x < this.petX - this.petW / 2 - this.ballR) {
+        b.scored = true;
         this.score += 1;
       }
+      if (b.x < 30) b.gone = true;
     }
-    this.rocks = this.rocks.filter((r) => !r.gone);
+    this.balls = this.balls.filter((b) => !b.gone);
     return hurt;
   },
-  // A rock has to overlap the creature by a few px, not just graze it.
-  touchesPet(r) {
-    const reach = this.rockR * 0.75;
-    return Math.abs(r.x - this.petX) < this.petW / 2 + reach &&
-      r.y + reach > this.groundY - this.petH;
+  // A ball has to overlap the creature by a few px, not just graze it.
+  touchesPet(b) {
+    const reach = this.ballR * 0.75;
+    return Math.abs(b.x - this.petX) < this.petW / 2 + reach && this.lift < this.ballR + reach;
   },
   finish(now) {
-    this.newHigh = Module._tp_catch_result(this.score) !== 0;
+    this.newHigh = Module._tp_play_result(this.score) !== 0;
     this.overUntil = now + 4000;
   },
 };
 
-// Rhythm (replaces Memo): Memo's four pads and tones stay, but each note is
-// a ring closing onto one pad -- tap that pad as the ring lands. Eight
-// notes a round, every round a little faster; a wrong pad, an early tap or
-// a note let through costs one of three lives. Scores its cleared rounds.
-const RhythmGame = {
-  padX: [142, 324, 142, 324], padY: [164, 164, 318, 318],
-  notesPerRound: 8, maxRounds: 14, hitWindow: 150, leadIn: 700,
-
-  notes: [], rounds: 0, misses: 0, beatMs: 640,
-  flashPad: -1, flashGood: false, flashUntil: 0,
-  overUntil: 0, newHigh: false, gain: 0,
-
-  get approachMs() { return this.beatMs * 2; },
+// Catch: tap a moving target before it (or your patience) runs out. Ports
+// TPCatchGame -- mirrors spawnCatchTarget/catchTap/finishCatchGame.
+const CatchGame = {
+  score: 0, misses: 0,
+  targetX: 233, targetY: 220,
+  icon: 0, // 0 food, 1 red berry, 2 green berry
+  targetUntil: 0, runUntil: 0,
+  hitX: 0, hitY: 0, hitAt: 0,
+  overUntil: 0, newHigh: false,
 
   start(now) {
-    this.rounds = 0; this.misses = 0; this.overUntil = 0;
-    this.flashPad = -1; this.flashUntil = 0;
-    this.startRound(now);
+    this.score = 0; this.misses = 0; this.overUntil = 0; this.hitAt = 0;
+    this.runUntil = now + 20000;
+    this.respawn(now);
   },
-  startRound(now) {
-    this.beatMs = Math.max(640 - this.rounds * 22, 340);
-    this.notes = [];
-    let at = now + this.leadIn + this.approachMs;
-    for (let i = 0; i < this.notesPerRound; i++) {
-      this.notes.push({ pad: rnd(4), hitAt: at, done: false });
-      at += this.gapAfter(i);
+  respawn(now) {
+    this.targetX = 86 + rnd(294);
+    this.targetY = 118 + rnd(206);
+    this.icon = rnd(3);
+    const speedup = Math.min(this.score * 35, 530);
+    this.targetUntil = now + (980 - speedup);
+  },
+  step(now) {
+    if (this.overUntil !== 0) return;
+    if (now >= this.runUntil || this.misses >= 3) {
+      this.newHigh = Module._tp_catch_result(this.score) !== 0;
+      this.overUntil = now + 4000;
+      return;
+    }
+    if (now >= this.targetUntil) {
+      this.misses += 1;
+      if (this.misses >= 3) {
+        this.newHigh = Module._tp_catch_result(this.score) !== 0;
+        this.overUntil = now + 4000;
+      } else {
+        this.respawn(now);
+      }
     }
   },
-  // From round 3 on, some gaps are half a beat -- only after odd notes, so
-  // two never come in a row.
-  gapAfter(i) {
-    const half = this.rounds >= 2 && i % 2 === 1 && rnd(3) === 0;
-    return half ? this.beatMs / 2 : this.beatMs;
+  // A bad tap ends the target immediately (unlike upstream, which leaves it
+  // up for its last sliver of life -- see TPCatchGame.tap's own comment on
+  // why the Swift port already made this deliberate change).
+  tap(x, y, now) {
+    if (this.overUntil !== 0) return "ignored";
+    const dx = this.targetX - x, dy = this.targetY - y;
+    if (dx * dx + dy * dy <= 52 * 52) {
+      this.score += 1;
+      this.hitX = this.targetX; this.hitY = this.targetY; this.hitAt = now;
+      this.respawn(now);
+      return "hit";
+    }
+    this.misses += 1;
+    if (this.misses >= 3) {
+      this.newHigh = Module._tp_catch_result(this.score) !== 0;
+      this.overUntil = now + 4000;
+    } else {
+      this.respawn(now);
+    }
+    return "miss";
+  },
+};
+
+// Memo: a Simon-style pad sequence, one step longer each round. Ports
+// TPMemoGame -- mirrors startMemoRound/stepMemoGame/memoTap.
+const MemoGame = {
+  padX: [142, 324, 142, 324], padY: [164, 164, 318, 318],
+  roundCompletePause: 900,
+
+  seq: [], show: 0, input: 0, rounds: 0,
+  activePad: -1, hintPad: -1,
+  flashPad: -1, flashGood: false, flashUntil: 0,
+  showing: false, nextAt: 0, failUntil: 0, turnUntil: 0,
+  overUntil: 0, newHigh: false,
+
+  get score() { return this.rounds; },
+
+  start(now) {
+    this.seq = []; this.rounds = 0; this.flashPad = -1; this.hintPad = -1;
+    this.flashUntil = 0; this.failUntil = 0; this.turnUntil = 0; this.overUntil = 0;
+    this.startRound(now, 350);
+  },
+  startRound(now, afterDelay = 350) {
+    if (this.seq.length < 14) this.seq.push(rnd(4));
+    this.show = 0; this.input = 0; this.activePad = -1; this.hintPad = -1;
+    this.showing = true; this.nextAt = now + afterDelay; this.turnUntil = 0;
   },
   padAt(x, y) {
     for (let i = 0; i < 4; i++) {
@@ -222,63 +199,65 @@ const RhythmGame = {
     }
     return -1;
   },
-  pending() { return this.notes.filter((n) => !n.done); },
-  // Returns "miss" if a note slipped past this frame, "round" when a round
-  // was cleared, else null.
   step(now) {
-    if (this.overUntil !== 0) return null;
-    let event = null;
-    for (const n of this.pending()) {
-      if (now <= n.hitAt + this.hitWindow) continue;
-      n.done = true;
-      this.loseLife(now);
-      event = "miss";
+    if (this.overUntil !== 0) return;
+    if (this.failUntil !== 0) {
+      if (now >= this.failUntil) {
+        this.failUntil = 0; this.hintPad = -1;
+        this.newHigh = Module._tp_memo_result(this.rounds) !== 0;
+        this.gain = Module._tp_last_gain();
+        this.overUntil = now + 4000;
+      }
+      return;
     }
-    if (this.overUntil !== 0 || this.pending().length > 0) return event;
-    return this.clearRound(now);
+    if (!this.showing || now < this.nextAt) return;
+    if (this.activePad >= 0) {
+      this.activePad = -1;
+      this.show += 1;
+      if (this.show >= this.seq.length) {
+        this.showing = false; this.input = 0; this.turnUntil = now + 520;
+      } else {
+        this.nextAt = now + 150;
+      }
+      return;
+    }
+    this.activePad = this.seq[this.show];
+    playSfx(23 + this.activePad); // memoPad0..3
+    this.nextAt = now + 480;
   },
-  clearRound(now) {
-    this.rounds += 1;
-    if (this.rounds >= this.maxRounds) this.finish(now);
-    else this.startRound(now);
-    return "round";
-  },
-  // Called on pointerdown, not release, so the timing is the finger's own.
-  // Returns { kind: "hit" | "miss" | "free" | "ignored", pad }; "free" is a
-  // pad tapped with nothing near, which only plays its tone.
-  press(x, y, now) {
+  // Returns "pad" | "wrong" | "roundUp" | "finished" | "ignored", plus the
+  // pad index tapped -- caller plays that pad's tone on every non-ignored
+  // result, same as the Swift port's TapResult carries it through.
+  tap(x, y, now) {
+    if (this.overUntil !== 0 || this.showing || this.failUntil !== 0 || now < this.turnUntil) {
+      return { kind: "ignored", pad: -1 };
+    }
     const pad = this.padAt(x, y);
-    if (this.overUntil !== 0 || pad < 0) return { kind: "ignored", pad };
-    const due = this.pending().filter((n) => Math.abs(now - n.hitAt) <= this.hitWindow);
-    const match = due.find((n) => n.pad === pad);
-    if (match) {
-      match.done = true;
-      this.flash(pad, true, now);
-      return { kind: "hit", pad };
+    if (pad < 0) return { kind: "ignored", pad: -1 };
+    if (pad !== this.seq[this.input]) {
+      this.flashPad = pad; this.flashGood = false;
+      this.flashUntil = now + 620;
+      this.hintPad = this.seq[this.input];
+      this.failUntil = this.flashUntil;
+      return { kind: "wrong", pad };
     }
-    if (due.length > 0) {
-      due[0].done = true;
-      return this.wrongPress(pad, now);
+    this.flashPad = pad; this.flashGood = true;
+    this.input += 1;
+    if (this.input >= this.seq.length) {
+      this.rounds += 1;
+      if (this.seq.length >= 14) {
+        this.flashUntil = now + 180;
+        this.newHigh = Module._tp_memo_result(this.rounds) !== 0;
+        this.gain = Module._tp_last_gain();
+        this.overUntil = now + 4000;
+        return { kind: "finished", pad };
+      }
+      this.flashUntil = now + this.roundCompletePause;
+      this.startRound(now, this.roundCompletePause);
+      return { kind: "roundUp", pad };
     }
-    const early = this.pending().some((n) => n.hitAt > now && n.hitAt - now <= this.hitWindow * 2);
-    return early ? this.wrongPress(pad, now) : { kind: "free", pad };
-  },
-  wrongPress(pad, now) {
-    this.flash(pad, false, now);
-    this.loseLife(now);
-    return { kind: "miss", pad };
-  },
-  flash(pad, good, now) {
-    this.flashPad = pad; this.flashGood = good; this.flashUntil = now + 200;
-  },
-  loseLife(now) {
-    this.misses += 1;
-    if (this.misses >= 3) this.finish(now);
-  },
-  finish(now) {
-    this.newHigh = Module._tp_memo_result(this.rounds) !== 0;
-    this.gain = Module._tp_last_gain();
-    this.overUntil = now + 4000;
+    this.flashUntil = now + 180;
+    return { kind: "pad", pad };
   },
 };
 
