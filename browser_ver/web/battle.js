@@ -54,6 +54,13 @@ function drawBattleSprite(dex, x, now) {
   ctx.drawImage(frameCanvas, x - w / 2, 286 - (a.base > 0 ? a.base : a.h) * s, w, h);
 }
 
+// "NAME Lv.N", as tp_battle_player_label/tp_battle_enemy_label format it,
+// but with "Nv." in a Spanish UI like the rest of it. The player fights at
+// the pet's own level (browser_battle.cpp's realPlayerStats).
+function battleLabel(name, level) {
+  return `${name} ${localText("Lv.", "Nv.")}${level}`;
+}
+
 function drawBattle(now) {
   // The creature's own habitat behind the fight, as renderBattle's
   // drawGameScene does on iOS -- not a flat panel.
@@ -66,10 +73,9 @@ function drawBattle(now) {
 
   ctx.textAlign = "left";
   ctx.font = "bold 15px monospace";
-  ctx.fillText(fns.battlePlayerLabel(), 28, 88);
-  const rightLabel = fns.battleEnemyLabel();
+  ctx.fillText(battleLabel(fns.name(), fns.level()), 28, 88);
   ctx.textAlign = "right";
-  ctx.fillText(rightLabel, 438, 88);
+  ctx.fillText(battleLabel(fns.dexName(fns.battleWildDex()), Module._tp_battle_wild_level()), 438, 88);
 
   drawBattleHpBar(28, 110, fns.battlePlayerHp(), fns.battlePlayerMaxHp(), UI.barOK);
   drawBattleHpBar(288, 110, fns.battleEnemyHp(), fns.battleEnemyMaxHp(), UI.barBad);
@@ -77,12 +83,12 @@ function drawBattle(now) {
   const dex = fns.speciesId(), wildDex = fns.battleWildDex();
   ctx.textAlign = "left";
   ctx.font = "10px monospace";
-  const t1 = TYPE_NAMES[fns.dexType1(dex)] || "";
-  const t2 = fns.dexType2(dex) ? "/" + TYPE_NAMES[fns.dexType2(dex)] : "";
+  const t1 = typeName(fns.dexType1(dex));
+  const t2 = fns.dexType2(dex) ? "/" + typeName(fns.dexType2(dex)) : "";
   ctx.fillStyle = TYPE_COLORS[fns.dexType1(dex)] || ink;
   ctx.fillText(t1 + t2, 28, 134);
-  const et1 = TYPE_NAMES[fns.dexType1(wildDex)] || "";
-  const et2 = fns.dexType2(wildDex) ? "/" + TYPE_NAMES[fns.dexType2(wildDex)] : "";
+  const et1 = typeName(fns.dexType1(wildDex));
+  const et2 = fns.dexType2(wildDex) ? "/" + typeName(fns.dexType2(wildDex)) : "";
   ctx.textAlign = "right";
   ctx.fillStyle = TYPE_COLORS[fns.dexType1(wildDex)] || ink;
   ctx.fillText(et1 + et2, 438, 134);
@@ -200,9 +206,11 @@ function drawBattle(now) {
     ctx.textBaseline = "alphabetic";
   }
 
+  const won = fns.battlePlayerWon();
+  const hp = `${fns.battlePlayerHp()}/${fns.battlePlayerMaxHp()}`;
   statusEl.textContent = resolved
-    ? `Battle · ${fns.battlePlayerWon() ? "won" : "lost"}`
-    : `Battle · round ${fns.battleRound() + 1} · HP ${fns.battlePlayerHp()}/${fns.battlePlayerMaxHp()}`;
+    ? localText(`Battle · ${won ? "won" : "lost"}`, `Combate · ${won ? "ganado" : "perdido"}`)
+    : localText(`Battle · round ${fns.battleRound() + 1} · HP ${hp}`, `Combate · ronda ${fns.battleRound() + 1} · PS ${hp}`);
 }
 
 function battleTap(x, y) {

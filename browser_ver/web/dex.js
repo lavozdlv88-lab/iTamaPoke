@@ -181,9 +181,10 @@ function drawDexGrid() {
   }
   ctx.fillStyle = UI.track;
   ctx.font = "15px monospace";
-  ctx.fillText("< prev · next >  ·  tap a tile", TP.cx, 456);
+  ctx.fillText(localText("< prev · next >  ·  tap a tile", "< ant. · sig. >  ·  toca una casilla"), TP.cx, 456);
 
-  statusEl.textContent = `Dex · page ${dexPage + 1}/${pages} · filter ${DEX_FILTER_PILLS[dexFilter].label()}`;
+  const filter = DEX_FILTER_PILLS[dexFilter].label();
+  statusEl.textContent = localText(`Dex · page ${dexPage + 1}/${pages} · filter ${filter}`, `Pokédex · página ${dexPage + 1}/${pages} · filtro ${filter}`);
 }
 
 function drawDexDetail() {
@@ -215,7 +216,7 @@ function drawDexDetail() {
       const t1 = fns.dexType1(dex), t2 = fns.dexType2(dex);
       const types = t2 ? [t1, t2] : [t1];
       let totalW = 0;
-      const labels = types.map((t) => TYPE_NAMES[t] || "?");
+      const labels = types.map(typeName);
       ctx.font = "bold 14px monospace";
       const widths = labels.map((l) => ctx.measureText(l).width + 24);
       totalW = widths.reduce((a, b) => a + b, 0) + (types.length - 1) * 8;
@@ -280,7 +281,8 @@ function drawDexDetail() {
   ctx.font = "15px monospace";
   ctx.fillText(fns.detailBackText(), TP.cx, 424);
 
-  statusEl.textContent = `Dex detail · #${dex} ${known ? fns.dexName(dex) : "???"}`;
+  const shown = `#${dex} ${known ? fns.dexName(dex) : "???"}`;
+  statusEl.textContent = localText(`Dex detail · ${shown}`, `Pokédex · ${shown}`);
 }
 
 // Port of PetScreen.swift's drawCryButton/cryButtonRect: a capsule that
@@ -352,7 +354,7 @@ function drawDexEntryPage(dex, known) {
     ctx.fillStyle = UI.track;
     ctx.textAlign = "center";
     ctx.font = "15px monospace";
-    ctx.fillText(known ? "NO DEX ENTRY" : "???", TP.cx, y + h / 2 + 5);
+    ctx.fillText(known ? localText("NO DEX ENTRY", "SIN TEXTO DE POKÉDEX") : "???", TP.cx, y + h / 2 + 5);
     return;
   }
 

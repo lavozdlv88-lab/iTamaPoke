@@ -88,7 +88,7 @@ function drawCardProfile(now) {
   ctx.fillStyle = UI.track;
   ctx.fillText(fns.renameHint(), TP.cx, 332);
 
-  statusEl.textContent = `Card · ${head} · bond ${bond}`;
+  statusEl.textContent = localText(`Card · ${head} · bond ${bond}`, `Ficha · ${head} · vínculo ${bond}`);
 }
 
 function personalityColor(kind) {
@@ -154,7 +154,7 @@ function drawCardPersonality() {
   drawPersonalityRecord(178, 334, fns.typeRecordLabel(), fns.typeHigh(), "#F3B7D9");
   drawPersonalityRecord(304, 334, fns.statsBattleTitle(), fns.bestBattleStreak(), UI.barBad);
 
-  statusEl.textContent = `Card · Personality · ${fns.personalityName()}`;
+  statusEl.textContent = localText(`Card · Personality · ${fns.personalityName()}`, `Ficha · Carácter · ${fns.personalityName()}`);
 }
 
 function drawStatBar(y, label, value, maxBar, color) {
@@ -205,7 +205,7 @@ function drawCardStats() {
   ctx.fillText(fns.trainButtonText(), 96 + 137, 332 + 18);
   ctx.textBaseline = "alphabetic";
 
-  statusEl.textContent = `Card · Battle stats`;
+  statusEl.textContent = localText("Card · Battle stats", "Ficha · Combate");
 }
 
 function cardStatsTap(x, y) {
@@ -243,7 +243,7 @@ function drawCardMedals() {
     ctx.fillText((got ? "✓ " : "") + fns.medalDescription(i), x + 12, y + 22);
     ctx.textBaseline = "alphabetic";
   }
-  statusEl.textContent = `Card · ${fns.medalsLine()}`;
+  statusEl.textContent = localText(`Card · ${fns.medalsLine()}`, `Ficha · ${fns.medalsLine()}`);
 }
 
 function drawCardProgress() {
@@ -275,7 +275,7 @@ function drawCardProgress() {
   ctx.font = "13px monospace";
   ctx.fillText(fns.mistakesLine(), TP.cx, 316);
 
-  statusEl.textContent = `Card · ${fns.levelLine()}`;
+  statusEl.textContent = localText(`Card · ${fns.levelLine()}`, `Ficha · ${fns.levelLine()}`);
 }
 
 function cardTap(x, y) {
@@ -380,7 +380,7 @@ function drawKeyboard() {
     ctx.fillText(label, x + (KB_W - 6) / 2, y + (kh - 6) / 2);
     ctx.textBaseline = "alphabetic";
   }
-  statusEl.textContent = `Rename · "${nameDraft}"`;
+  statusEl.textContent = localText(`Rename · "${nameDraft}"`, `Renombrar · "${nameDraft}"`);
 }
 
 // The draft lives in the C++ automaton, not in JS, so an in-progress

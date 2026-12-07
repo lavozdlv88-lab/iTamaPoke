@@ -45,7 +45,7 @@ function drawCardDaily() {
   ctx.font = "13px monospace";
   ctx.fillText(fns.dailyRewardLine(), TP.cx, 310);
 
-  statusEl.textContent = `Card · Daily · ${done}/${count}`;
+  statusEl.textContent = localText(`Card · Daily · ${done}/${count}`, `Ficha · Diario · ${done}/${count}`);
 }
 
 let boxPage = 0;
@@ -88,7 +88,7 @@ function drawCardBox() {
     ctx.font = "13px monospace";
     ctx.fillText(fns.noCatchesText(), TP.cx, 164);
     drawBoxPager(pages);
-    statusEl.textContent = `Card · Box · empty`;
+    statusEl.textContent = localText("Card · Box · empty", "Ficha · Caja · vacía");
     return;
   }
 
@@ -106,8 +106,8 @@ function drawCardBox() {
     ctx.textAlign = "left";
     ctx.font = "11px monospace";
     ctx.fillText(`#${String(dex).padStart(3, "0")} ${fns.dexName(dex)}`, 50, y + 19);
-    const t1 = TYPE_NAMES[fns.dexType1(dex)] || "";
-    const t2 = fns.dexType2(dex) ? "/" + TYPE_NAMES[fns.dexType2(dex)] : "";
+    const t1 = typeName(fns.dexType1(dex));
+    const t2 = fns.dexType2(dex) ? "/" + typeName(fns.dexType2(dex)) : "";
     ctx.textAlign = "right";
     ctx.fillStyle = TYPE_COLORS[fns.dexType1(dex)] || UI.ink;
     ctx.font = "9px monospace";
@@ -116,7 +116,7 @@ function drawCardBox() {
   }
 
   drawBoxPager(pages);
-  statusEl.textContent = `Card · Box · page ${boxPage + 1}/${pages}`;
+  statusEl.textContent = localText(`Card · Box · page ${boxPage + 1}/${pages}`, `Ficha · Caja · página ${boxPage + 1}/${pages}`);
 }
 
 function drawBoxPager(pages) {
@@ -204,7 +204,7 @@ function drawCardExpedition() {
 
   if (expeditionTrainChoiceOpen) drawExpeditionTrainChoice();
 
-  statusEl.textContent = `Card · Expedition`;
+  statusEl.textContent = localText("Card · Expedition", "Ficha · Expedición");
 }
 
 function drawExpeditionItem(x, y, index) {

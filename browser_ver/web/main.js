@@ -48,6 +48,12 @@ const statusEl = document.getElementById("status");
 let Module = null;
 let fns = {};
 
+// The UI's own text (as opposed to the C++ string table's) is English, with
+// a Spanish version for a Spanish UI. English until the module has loaded.
+function localText(en, es) {
+  return fns.language && fns.language() === 0 ? es : en;
+}
+
 // idle | settings | gamemenu | game -- ports PetScreen.swift's `screen` enum.
 let screen = "idle";
 let lastFrameT = 0;
@@ -138,7 +144,7 @@ function drawPet(ink) {
     ctx.fillStyle = ink;
     ctx.fillText("?", TP.cx, TP.petGround - 100);
     ctx.font = "12px monospace";
-    ctx.fillText("(no sprite loaded for this species)", TP.cx, TP.petGround - 40);
+    ctx.fillText(localText("(no sprite loaded for this species)", "(no hay sprite cargado para esta especie)"), TP.cx, TP.petGround - 40);
     return;
   }
   const act = spriteHas(currentSprite, petPose.act) ? petPose.act : TPAct.idle;
@@ -320,7 +326,8 @@ function drawSettings() {
   ctx.font = "13px monospace";
   ctx.fillText(fns.backHint(), TP.cx, 414);
 
-  statusEl.textContent = `Settings · sound ${SND_LABELS[soundMode]} · lang ${LANG_CODES[fns.language()]}`;
+  const lang = LANG_CODES[fns.language()];
+  statusEl.textContent = localText(`Settings · sound ${SND_LABELS[soundMode]} · lang ${lang}`, `Ajustes · sonido ${SND_LABELS[soundMode]} · idioma ${lang}`);
 }
 
 function settingsTap(x, y) {
@@ -387,7 +394,7 @@ function drawGameMenu() {
     ctx.fillText(t.label(), t.x + t.w / 2, t.y + t.h / 2);
     ctx.textBaseline = "alphabetic";
   }
-  statusEl.textContent = "Play menu";
+  statusEl.textContent = localText("Play menu", "Menú de juegos");
 }
 
 function gameMenuTap(x, y) {
@@ -555,7 +562,7 @@ function drawRunnerGame(now) {
     drawGameOverCard(ink, g.score, g.newHigh, fns.gameHigh());
     gfxTextC(g.score >= 10 ? fns.greatJoyText() : fns.plusJoyText(), 250, 2, ink);
     if (now >= g.overUntil) screen = "idle";
-    statusEl.textContent = `Jump · game over · score ${g.score}`;
+    statusEl.textContent = localText(`Jump · game over · score ${g.score}`, `Salta · fin · puntos ${g.score}`);
     return;
   }
 
@@ -574,7 +581,7 @@ function drawRunnerGame(now) {
   drawRunner(g, now);
   for (const p of g.pops) drawScorePop(p, now);
 
-  statusEl.textContent = `Jump · score ${g.score} · misses ${g.misses}/3`;
+  statusEl.textContent = localText(`Jump · score ${g.score} · misses ${g.misses}/3`, `Salta · puntos ${g.score} · fallos ${g.misses}/3`);
 }
 
 // A soft ellipse on the ground line, so heights read at a glance.
@@ -642,7 +649,7 @@ function drawCatchGame(now) {
     drawGameOverCard(ink, g.score, g.newHigh, fns.catchHigh());
     gfxTextC(g.score >= 10 ? fns.greatJoyText() : fns.plusJoyText(), 250, 2, ink);
     if (now >= g.overUntil) screen = "idle";
-    statusEl.textContent = `Catch · game over · score ${g.score}`;
+    statusEl.textContent = localText(`Catch · game over · score ${g.score}`, `Atrapa · fin · puntos ${g.score}`);
     return;
   }
 
@@ -668,7 +675,7 @@ function drawCatchGame(now) {
     ctx.beginPath(); ctx.arc(g.hitX, g.hitY, 42 + since / 8, 0, Math.PI * 2); ctx.stroke();
   }
 
-  statusEl.textContent = `Catch · score ${g.score} · misses ${g.misses}/3`;
+  statusEl.textContent = localText(`Catch · score ${g.score} · misses ${g.misses}/3`, `Atrapa · puntos ${g.score} · fallos ${g.misses}/3`);
 }
 
 // Ports renderMemoGame(): four pads, lighting during playback and flashing
@@ -680,7 +687,7 @@ function drawMemoGame(now) {
   if (g.overUntil !== 0) {
     drawGameOverCard(ink, g.rounds, g.newHigh, fns.memoHigh(), fns.defGainLine(g.gain || 0), rgb565(0x4C98));
     if (now >= g.overUntil) screen = "idle";
-    statusEl.textContent = `Memo · game over · rounds ${g.rounds}`;
+    statusEl.textContent = localText(`Memo · game over · rounds ${g.rounds}`, `Memo · fin · rondas ${g.rounds}`);
     return;
   }
 
@@ -722,7 +729,7 @@ function drawMemoGame(now) {
   const phaseColor = g.failUntil !== 0 ? UI.barBad : (g.showing ? UI.barWarn : UI.barOK);
   gfxTextC(phase, gfxTop(230 + 12, 2), 2, phaseColor);
 
-  statusEl.textContent = `Memo · round ${g.rounds + 1} · ${g.showing ? "playback" : "input"}`;
+  statusEl.textContent = localText(`Memo · round ${g.rounds + 1} · ${g.showing ? "playback" : "input"}`, `Memo · ronda ${g.rounds + 1} · ${g.showing ? "mira" : "tu turno"}`);
 }
 
 // A how-to line on a light plate, readable over any scene.
@@ -754,7 +761,7 @@ function drawSpongeGame(now) {
   if (g.overUntil !== 0) {
     drawGameOverCard(ink, g.score, g.newHigh, fns.cleanHigh(), fns.hygGainLine(g.gain || 0), UI.barOK);
     if (now >= g.overUntil) screen = "idle";
-    statusEl.textContent = `Sponge · game over · score ${g.score}`;
+    statusEl.textContent = localText(`Sponge · game over · score ${g.score}`, `Esponja · fin · puntos ${g.score}`);
     return;
   }
 
@@ -774,7 +781,7 @@ function drawSpongeGame(now) {
   if (dragNow) drawSponge(dragNow.x, dragNow.y);
   for (const p of g.pops) drawScorePop(p, now);
 
-  statusEl.textContent = `Sponge · score ${g.score} · misses ${g.misses}/3`;
+  statusEl.textContent = localText(`Sponge · score ${g.score} · misses ${g.misses}/3`, `Esponja · puntos ${g.score} · fallos ${g.misses}/3`);
 }
 
 // A soap bubble rising 20px and fading over its 500ms.
@@ -826,13 +833,13 @@ const TYPE_NAMES = ["", "NORMAL", "FIRE", "WATER", "ELEC", "GRASS", "ICE",
 const TYPE_COLORS_565 = [0x8C4D, 0x8C4D, 0xEA87, 0x4C98, 0xBCA1, 0x3C49, 0x5D99, 0xA2A5,
   0x8A73, 0xB447, 0x8D7F, 0xD28F, 0x7CC4, 0x9407, 0x6B33, 0x5A5F, 0x5ACB, 0xA534, 0xF3B7];
 function typeColor565(t) { return TYPE_COLORS_565[t] || 0x8C4D; }
-// The Type minigame names types in Spanish for a Spanish UI; every other
-// language, and the rest of the app, keeps TYPE_NAMES' English.
+// Type names in Spanish for a Spanish UI; every other language keeps
+// TYPE_NAMES' English (TPPet.mm's kTypeNames, outside the string table).
 const TYPE_NAMES_ES = ["", "NORMAL", "FUEGO", "AGUA", "ELÉCTRICO", "PLANTA", "HIELO",
   "LUCHA", "VENENO", "TIERRA", "VOLADOR", "PSÍQUICO", "BICHO", "ROCA", "FANTASMA",
   "DRAGÓN", "SINIESTRO", "ACERO", "HADA"];
-function typeGameName(t) {
-  return (fns.language() === 0 ? TYPE_NAMES_ES : TYPE_NAMES)[t] || "?";
+function typeName(t) {
+  return localText(TYPE_NAMES[t], TYPE_NAMES_ES[t]) || "?";
 }
 
 function drawTypeGame(now) {
@@ -842,7 +849,7 @@ function drawTypeGame(now) {
   if (g.overUntil !== 0) {
     drawGameOverCard(ink, g.score, g.newHigh, fns.typeHigh(), fns.atkGainLine(g.gain || 0), UI.barBad);
     if (now >= g.overUntil) screen = "idle";
-    statusEl.textContent = `Type · game over · score ${g.score}`;
+    statusEl.textContent = localText(`Type · game over · score ${g.score}`, `Tipo · fin · puntos ${g.score}`);
     return;
   }
 
@@ -863,12 +870,12 @@ function drawTypeGame(now) {
     roundRect(bx, by, 290, 48, 12); ctx.fill();
     ctx.strokeStyle = ink; ctx.lineWidth = 1;
     roundRect(bx, by, 290, 48, 12); ctx.stroke();
-    gfxTextC(typeGameName(g.choices[i]), gfxTop(by + 24, 2), 2, UI.ink);
+    gfxTextC(typeName(g.choices[i]), gfxTop(by + 24, 2), 2, UI.ink);
   }
 
   drawTimeBar(392, 14, g.until > now ? g.until - now : 0, g.questionMs);
 
-  statusEl.textContent = `Type · score ${g.score} · misses ${g.misses}/3`;
+  statusEl.textContent = localText(`Type · score ${g.score} · misses ${g.misses}/3`, `Tipo · puntos ${g.score} · fallos ${g.misses}/3`);
 }
 
 // Ports renderSack(): a swinging punching bag, tapped for ten seconds.
@@ -882,7 +889,7 @@ function drawSackGame(now) {
     if (newHigh && fns.sackHits() > 0) gfxTextC(fns.newRecordText(), 256, 2, UI.barWarn);
     else gfxTextC(fns.recordLine(fns.strengthHigh2()), 256, 2, ink);
     if (Module._tp_sack_over_until_reached(now)) screen = "card";
-    statusEl.textContent = `Sack · done · ${fns.sackHits()} hits`;
+    statusEl.textContent = localText(`Sack · done · ${fns.sackHits()} hits`, `Saco · fin · ${fns.sackHits()} golpes`);
     return;
   }
 
@@ -906,7 +913,7 @@ function drawSackGame(now) {
   gfxTextC(fns.hitFastText(), 322, 2, ink);
   drawTimeBar(350, 16, fns.sackMsLeft(now | 0), 10000);
 
-  statusEl.textContent = `Sack · ${fns.sackHits()} hits`;
+  statusEl.textContent = localText(`Sack · ${fns.sackHits()} hits`, `Saco · ${fns.sackHits()} golpes`);
 }
 
 // --- Starter picker --------------------------------------------------------
@@ -985,7 +992,7 @@ function drawStarterSelect() {
     }
   }
   ctx.textAlign = "center";
-  statusEl.textContent = "Choose your starter";
+  statusEl.textContent = localText("Choose your starter", "Elige tu inicial");
 }
 
 function starterTap(x, y) {
@@ -1108,7 +1115,7 @@ function draw() {
     ctx.font = "bold 15px monospace";
     ctx.fillStyle = ink;
     ctx.fillText(fns.pokedexLine(), TP.cx, 356);
-    statusEl.textContent = `EGG · ${fns.eggMessage()}`;
+    statusEl.textContent = localText(`EGG · ${fns.eggMessage()}`, `HUEVO · ${fns.eggMessage()}`);
     return;
   }
 
@@ -1176,9 +1183,10 @@ function draw() {
   Module._tp_battle_check_wild(wildEligible ? 1 : 0);
   if (choice === "none" && fns.wildPromptActive() !== 0) drawWildPrompt();
 
-  statusEl.textContent =
-    `${fns.name()} Lv${fns.level()} · FUL ${fns.fullness()} JOY ${fns.joy()} ` +
-    `ENE ${fns.energy()} HYG ${fns.hygiene()}` + (sleeping ? " · sleeping" : "");
+  const bars = [fns.fullness(), fns.joy(), fns.energy(), fns.hygiene()];
+  statusEl.textContent = localText(
+    `${fns.name()} Lv${fns.level()} · FUL ${bars[0]} JOY ${bars[1]} ENE ${bars[2]} HYG ${bars[3]}` + (sleeping ? " · sleeping" : ""),
+    `${fns.name()} Nv${fns.level()} · COM ${bars[0]} FEL ${bars[1]} ENE ${bars[2]} LIM ${bars[3]}` + (sleeping ? " · durmiendo" : ""));
 }
 
 function handleTap(x, y) {
@@ -1547,6 +1555,28 @@ async function saveNow(mod) {
   await writeSave(exportStateBytes(mod));
 }
 
+// --- Toolbar labels ---
+//
+// The six buttons above the game, in the UI's language. Re-applied whenever
+// the language changes, from whichever screen (settings, starter picker, a
+// loaded save) changed it.
+const TOOLBAR_TEXT = {
+  spriteLoad: ["Load sprites…", "Cargar sprites…"],
+  dexEntryLoad: ["Load dex text…", "Cargar textos…"],
+  cryLoad: ["Load cries…", "Cargar gritos…"],
+  saveExport: ["Save file…", "Guardar partida…"],
+  saveImport: ["Load save…", "Cargar partida…"],
+  gameReset: ["Reset game…", "Reiniciar juego…"],
+};
+function toolbarLabel(id) { return localText(...TOOLBAR_TEXT[id]); }
+let toolbarLanguage = -1;
+function syncToolbarLanguage() {
+  const lang = fns.language();
+  if (lang === toolbarLanguage) return;
+  toolbarLanguage = lang;
+  for (const id of Object.keys(TOOLBAR_TEXT)) document.getElementById(id).textContent = toolbarLabel(id);
+}
+
 // --- Sprite file picker ---------------------------------------------------
 //
 // Local-only, per README's licensing note: files picked here go straight
@@ -1559,7 +1589,7 @@ spriteInput.addEventListener("change", async () => {
   const files = Array.from(spriteInput.files || []);
   spriteInput.value = "";
   if (files.length === 0) return;
-  spriteLoadBtn.textContent = "Loading…";
+  spriteLoadBtn.textContent = localText("Loading…", "Cargando…");
   const n = await importSpriteFiles(files);
   spriteCache.clear(); // a re-picked file may replace one already parsed
   spriteLoading.clear(); // ...and an in-flight lookup must not block the refetch:
@@ -1569,8 +1599,10 @@ spriteInput.addEventListener("change", async () => {
   currentDex = 0;    // force ensureSprite() to re-fetch for the active species
   loadingDex = -1;   // ...including one it already (unsuccessfully) tried
   await refreshThumbs();   // thumbs.bin may have been among the picked files
-  spriteLoadBtn.textContent = n > 0 ? `Loaded ${n} file(s)` : "No p<dex>.bin / thumbs.bin found";
-  setTimeout(() => { spriteLoadBtn.textContent = "Load sprites…"; }, 2500);
+  spriteLoadBtn.textContent = n > 0
+    ? localText(`Loaded ${n} file(s)`, `${n} archivo(s) cargado(s)`)
+    : localText("No p<dex>.bin / thumbs.bin found", "No hay p<dex>.bin / thumbs.bin");
+  setTimeout(() => { spriteLoadBtn.textContent = toolbarLabel("spriteLoad"); }, 2500);
 });
 
 // --- Dex entry text file picker -------------------------------------------
@@ -1584,10 +1616,12 @@ dexEntryInput.addEventListener("change", async () => {
   const files = Array.from(dexEntryInput.files || []);
   dexEntryInput.value = "";
   if (files.length === 0) return;
-  dexEntryLoadBtn.textContent = "Loading…";
+  dexEntryLoadBtn.textContent = localText("Loading…", "Cargando…");
   const n = await importDexEntryFiles(files);
-  dexEntryLoadBtn.textContent = n > 0 ? `Loaded ${n} language(s)` : "No dex_entries_<lang>.txt found";
-  setTimeout(() => { dexEntryLoadBtn.textContent = "Load dex text…"; }, 2500);
+  dexEntryLoadBtn.textContent = n > 0
+    ? localText(`Loaded ${n} language(s)`, `${n} idioma(s) cargado(s)`)
+    : localText("No dex_entries_<lang>.txt found", "No hay dex_entries_<lang>.txt");
+  setTimeout(() => { dexEntryLoadBtn.textContent = toolbarLabel("dexEntryLoad"); }, 2500);
 });
 
 const cryLoadBtn = document.getElementById("cryLoad");
@@ -1597,10 +1631,12 @@ cryInput.addEventListener("change", async () => {
   const files = Array.from(cryInput.files || []);
   cryInput.value = "";
   if (files.length === 0) return;
-  cryLoadBtn.textContent = "Loading…";
+  cryLoadBtn.textContent = localText("Loading…", "Cargando…");
   const n = await importCryFiles(files);
-  cryLoadBtn.textContent = n > 0 ? `Loaded ${n} cry file(s)` : "No psnd<dex>.m4a files found";
-  setTimeout(() => { cryLoadBtn.textContent = "Load cries…"; }, 2500);
+  cryLoadBtn.textContent = n > 0
+    ? localText(`Loaded ${n} cry file(s)`, `${n} grito(s) cargado(s)`)
+    : localText("No psnd<dex>.m4a files found", "No hay archivos psnd<dex>.m4a");
+  setTimeout(() => { cryLoadBtn.textContent = toolbarLabel("cryLoad"); }, 2500);
 });
 
 // --- Save file: export / import / reset --------------------------------------
@@ -1646,15 +1682,18 @@ saveInput.addEventListener("change", async () => {
   if (!f) return;
   const bytes = new Uint8Array(await f.arrayBuffer());
   // Same sanity check tp_import_state does: a 4-byte entry count first.
-  if (bytes.length < 4) { alert("Not an iTamaPoke save file."); return; }
-  if (!confirm("Replace the current creature with this save file?")) return;
+  if (bytes.length < 4) { alert(localText("Not an iTamaPoke save file.", "No es una partida de iTamaPoke.")); return; }
+  if (!confirm(localText("Replace the current creature with this save file?",
+    "¿Sustituir la criatura actual por esta partida?"))) return;
   await writeSave(bytes);
   window.location.reload();   // the core reads the store before its first tick
 });
 
 document.getElementById("gameReset").addEventListener("click", async () => {
-  if (!confirm("Start over with a new egg? The current creature, level and Pokédex are erased. Sprites stay.")) return;
-  if (!confirm("Really erase the save? This cannot be undone.")) return;
+  if (!confirm(localText("Start over with a new egg? The current creature, level and Pokédex are erased. Sprites stay.",
+    "¿Empezar de nuevo con un huevo? Se borran la criatura actual, su nivel y el Pokédex. Los sprites se conservan."))) return;
+  if (!confirm(localText("Really erase the save? This cannot be undone.",
+    "¿Seguro que quieres borrar la partida? No se puede deshacer."))) return;
   try {
     const db = await openDb();
     await new Promise((resolve, reject) => {
@@ -1761,8 +1800,6 @@ createTPCore({
     battleLastEnemyDamage: mod.cwrap("tp_battle_last_enemy_damage", "number", []),
     battleRound: mod.cwrap("tp_battle_round", "number", []),
     battleTitle: mod.cwrap("tp_battle_title_text", "string", []),
-    battlePlayerLabel: mod.cwrap("tp_battle_player_label", "string", []),
-    battleEnemyLabel: mod.cwrap("tp_battle_enemy_label", "string", []),
     battleRunText: mod.cwrap("tp_battle_run_text", "string", []),
     battleAttackText: mod.cwrap("tp_battle_attack_text", "string", []),
     battleDodgeText: mod.cwrap("tp_battle_dodge_text", "string", []),
@@ -1984,6 +2021,7 @@ createTPCore({
     // console, so the only symptom would be a frozen "loading…" line. Show
     // the error there and keep ticking so the save still happens.
     try {
+      syncToolbarLanguage();
       draw();
     } catch (e) {
       statusEl.textContent = "error: " + (e && e.message ? e.message : e);
