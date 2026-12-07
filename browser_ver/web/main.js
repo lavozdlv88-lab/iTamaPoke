@@ -826,6 +826,14 @@ const TYPE_NAMES = ["", "NORMAL", "FIRE", "WATER", "ELEC", "GRASS", "ICE",
 const TYPE_COLORS_565 = [0x8C4D, 0x8C4D, 0xEA87, 0x4C98, 0xBCA1, 0x3C49, 0x5D99, 0xA2A5,
   0x8A73, 0xB447, 0x8D7F, 0xD28F, 0x7CC4, 0x9407, 0x6B33, 0x5A5F, 0x5ACB, 0xA534, 0xF3B7];
 function typeColor565(t) { return TYPE_COLORS_565[t] || 0x8C4D; }
+// The Type minigame names types in Spanish for a Spanish UI; every other
+// language, and the rest of the app, keeps TYPE_NAMES' English.
+const TYPE_NAMES_ES = ["", "NORMAL", "FUEGO", "AGUA", "ELÉCTRICO", "PLANTA", "HIELO",
+  "LUCHA", "VENENO", "TIERRA", "VOLADOR", "PSÍQUICO", "BICHO", "ROCA", "FANTASMA",
+  "DRAGÓN", "SINIESTRO", "ACERO", "HADA"];
+function typeGameName(t) {
+  return (fns.language() === 0 ? TYPE_NAMES_ES : TYPE_NAMES)[t] || "?";
+}
 
 function drawTypeGame(now) {
   const { night, ink } = drawGameScene();
@@ -838,17 +846,16 @@ function drawTypeGame(now) {
     return;
   }
 
-  gfxTextC(fns.typeTitle(), 32, 3, ink);
+  gfxTextC(gameText("typeQuestion"), 32, 3, ink);
   gfxTextL(fns.scoreLine(g.score), 50, 78, 2, ink);
   gfxTextL(fns.recLine(fns.typeHigh()), 294, 78, 2, ink);
   drawMisses(g.misses);
 
-  // The type to beat, in its own colour, then three answer buttons.
-  ctx.fillStyle = rgb565(lerp565(typeColor565(g.enemy), 0xFFFF, 4, 8));
-  roundRect(118, 126, 230, 54, 14); ctx.fill();
-  ctx.strokeStyle = ink; ctx.lineWidth = 1;
-  roundRect(118, 126, 230, 54, 14); ctx.stroke();
-  gfxTextC(TYPE_NAMES[g.enemy], gfxTop(126 + 27, 3), 3, UI.ink);
+  // The Pokemon in question -- its sprite if one was loaded -- and its
+  // name, then three type buttons in their own colours.
+  const sprite = spriteFor(g.dex, false);
+  if (sprite) drawDexPortrait(sprite, TP.cx - 40, 112, 80, now);
+  gfxTextC(fns.dexName(g.dex), sprite ? 190 : 150, sprite ? 2 : 3, ink);
 
   for (let i = 0; i < 3; i++) {
     const bx = 88, by = 210 + i * 60;
@@ -856,10 +863,10 @@ function drawTypeGame(now) {
     roundRect(bx, by, 290, 48, 12); ctx.fill();
     ctx.strokeStyle = ink; ctx.lineWidth = 1;
     roundRect(bx, by, 290, 48, 12); ctx.stroke();
-    gfxTextC(TYPE_NAMES[g.choices[i]], gfxTop(by + 24, 2), 2, UI.ink);
+    gfxTextC(typeGameName(g.choices[i]), gfxTop(by + 24, 2), 2, UI.ink);
   }
 
-  drawTimeBar(392, 14, g.until > now ? g.until - now : 0, 4200);
+  drawTimeBar(392, 14, g.until > now ? g.until - now : 0, g.questionMs);
 
   statusEl.textContent = `Type · score ${g.score} · misses ${g.misses}/3`;
 }
@@ -1798,7 +1805,6 @@ createTPCore({
     greatJoyText: mod.cwrap("tp_great_joy_text", "string", []),
     plusJoyText: mod.cwrap("tp_plus_joy_text", "string", []),
     catchTitle: mod.cwrap("tp_catch_title", "string", []),
-    typeTitle: mod.cwrap("tp_type_title", "string", []),
     memoWatchText: mod.cwrap("tp_memo_watch_text", "string", []),
     memoWrongText: mod.cwrap("tp_memo_wrong_text", "string", []),
     memoTurnLine: mod.cwrap("tp_memo_turn_line", "string", ["number", "number"]),

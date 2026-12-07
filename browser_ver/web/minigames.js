@@ -1,16 +1,20 @@
-// The five minigames. Catch/Memo/Type are ported from
+// The five minigames. Catch/Memo are ported from
 // Sources/Shared/MiniGames.swift, which took them from the
 // ShadowEnemyx/TamaPoke ("Expanded") fork -- see upstream-expanded/README.md
 // and LICENSE/NOTICE. Jump and Sponge are this browser build's own and
-// replace the iOS app's Ball and Clean, scoring through the same
-// tp_play_result / tp_clean_result, so their rewards and records are
+// replace the iOS app's Ball and Clean, and Type asks a different question
+// than the iOS quiz; all three score through the same tp_play_result /
+// tp_clean_result / tp_type_result, so their rewards and records are
 // unchanged. Physics/timers/sequence state only: main.js owns drawing and
 // input, same split MiniGames.swift keeps from PetScreen.swift.
 const rnd = (n) => Math.floor(Math.random() * n);
 
-// The C++ string table only knows the iOS games, so Jump and Sponge carry
-// their own text, in its language order (ES EN FR DE IT PT KO).
+// The C++ string table only knows the iOS games, so Jump, Sponge and the
+// Type question carry their own text, in its language order
+// (ES EN FR DE IT PT KO).
 const GAME_TEXT = {
+  typeQuestion: ["¿DE QUÉ TIPO ES?", "WHICH TYPE?", "QUEL TYPE ?", "WELCHER TYP?",
+    "DI CHE TIPO È?", "QUAL É O TIPO?", "무슨 타입일까?"],
   runner: ["SALTA", "JUMP", "SAUTE", "SPRING", "SALTA", "PULA", "점프"],
   runnerHint: ["Toca para saltar, manten para mas", "Tap to jump, hold to go higher",
     "Touche: saut, tiens: plus haut", "Tippen = Sprung, halten = hoeher",
@@ -381,17 +385,17 @@ const SpongeGame = {
   },
 };
 
-// Type: a type-effectiveness quiz -- pick which of three types beats the
-// shown one before the 4.2s clock runs out. Ports TPTypeGame -- mirrors
-// nextTypeQuestion/typeTap/renderTypeGame. Type ids are dex.h's TYPE_*
-// values (1 NORMAL .. 18 FAIRY), matching browser_glue.cpp's
-// tp_type_effect_pct wrapper around the real battleTypeEffectPct.
+// Type (this build's own take on the iOS app's type-matchup quiz): which
+// type is the Pokemon shown? A random species -- its sprite if one was
+// loaded, its name always -- and three types to pick from: one of its own,
+// two it doesn't have. 5s a question, three misses end the run; scored
+// through the same tp_type_result. Type ids are dex.h's TYPE_* values
+// (1 NORMAL .. 18 FAIRY); 0 is "no second type".
 const TypeGame = {
-  defenders: [5, 2, 3, 4, 13, 9, 10, 8, 11, 14, 15, 6, 16, 17, 18],
-  counters: [2, 3, 5, 9, 3, 3, 4, 11, 12, 14, 6, 2, 7, 2, 17],
   options: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+  questionMs: 5000,
 
-  enemy: 0, choices: [0, 0, 0], correct: 0,
+  dex: 0, choices: [0, 0, 0], correct: 0,
   until: 0, score: 0, misses: 0,
   overUntil: 0, newHigh: false,
 
@@ -400,22 +404,26 @@ const TypeGame = {
     this.nextQuestion(now);
   },
   nextQuestion(now) {
-    const q = rnd(this.defenders.length);
-    this.enemy = this.defenders[q];
-    const answer = this.counters[q];
+    this.dex = this.pickSpecies();
+    const own = [Module._tp_dex_type1(this.dex), Module._tp_dex_type2(this.dex)].filter((t) => t > 0);
     this.correct = rnd(3);
     this.choices = [0, 0, 0];
-    this.choices[this.correct] = answer;
+    this.choices[this.correct] = own[rnd(own.length)];
     for (let i = 0; i < 3; i++) {
       if (i === this.correct) continue;
       let cand;
       do {
         cand = this.options[rnd(this.options.length)];
-      } while (cand === answer || this.choices.includes(cand) ||
-               Module._tp_type_effect_pct(cand, this.enemy) > 100);
+      } while (own.includes(cand) || this.choices.includes(cand));
       this.choices[i] = cand;
     }
-    this.until = now + 4200;
+    this.until = now + this.questionMs;
+  },
+  // Any species but the one just asked about.
+  pickSpecies() {
+    let dex;
+    do { dex = 1 + rnd(Module._tp_dex_count()); } while (dex === this.dex);
+    return dex;
   },
   step(now) {
     if (this.overUntil !== 0) return;

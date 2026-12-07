@@ -19,7 +19,8 @@ repository. Sections below say so where it matters; see the main
 > same rules, a different screen; see [INSTALL "Path
 > D"](INSTALL.md#path-d--browser-build-installed-on-your-own-phonetablet) to
 > build it. One exception: in the browser build, Ball and Clean are
-> replaced by **Jump** and **Sponge** (same rewards and records) — see [its README](../browser_ver/README.md#known-gaps-from-the-ios-app).
+> replaced by **Jump** and **Sponge**, and **Type** asks which type the
+> Pokémon shown is (same rewards and records) — see [its README](../browser_ver/README.md#known-gaps-from-the-ios-app).
 
 ---
 

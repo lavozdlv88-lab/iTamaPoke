@@ -219,11 +219,15 @@ presses Space -- to jump the pokeballs rolling at it, faster as the score
 grows; holding jumps higher, high enough for the occasional berry worth +2)
 replaces Ball, and
 **Sponge** (drag across dirt to scrub it off before it dries; holding still
-does not clean) replaces Clean. They score through the same `playResult` /
-`applyCleanResult` as the games they replace, so rewards, records and daily
-goals are unchanged, and a save moves between the two builds as before.
-Their names and how-to lines live in `web/minigames.js` (`GAME_TEXT`), since
-the C++ string table only knows the iOS games.
+does not clean) replaces Clean. **Type** asks a different question too:
+instead of which type beats the one shown, which type the Pokemon shown is
+(its sprite if loaded, its name always; one of its types among three
+choices), with type names in Spanish for a Spanish UI. All three score
+through the same `playResult` / `applyCleanResult` / `applyTypeResult` as
+the iOS games, so rewards, records and daily goals are unchanged, and a
+save moves between the two builds as before. Their names and how-to lines
+live in `web/minigames.js` (`GAME_TEXT`), since the C++ string table only
+knows the iOS games.
 
 Fixed since this list was written:
 
